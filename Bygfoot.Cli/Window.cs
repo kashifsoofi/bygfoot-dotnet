@@ -357,25 +357,24 @@ public static class Window
         Debug.DebugPrintMessage("window_show_startup\n");
 
         Gtk.Window? windowStartup = Window.WindowCreate(WindowsType.Startup);
-        Gtk.ComboBox? comboCountry =
-            Gui.LookupWidget(windowStartup, "combo_country") as Gtk.ComboBox;
-        List<string> countryFiles = FileHelper.GetCountryFiles();
         string? lastCountry = FileHelper.LoadTextFromSaves("last_country");
+        List<string> countryFiles = FileHelper.GetCountryFiles();
 
         if (countryFiles.Count == 0)
             Main.MainExitProgram(Bygfoot.ExitCode.NoCountryFiles,
                 "Didn't find any country definition files in the support directories.");
 
-        // TODO: cell layout setup (src/treeview_helper.c not yet converted).
-        // C: gtk_cell_layout_clear(combo_country);
-        //     renderer = gtk_cell_renderer_pixbuf_new(); pack_start; set_attributes "pixbuf", 0;
-        //     renderer = treeview_helper_cell_renderer_text_new(); pack_start; set_attributes "text", 1;
-        //     model = treeview_create_country_list(country_files);
-        //     gtk_combo_box_set_model(combo_country, model);
-        //     gtk_cell_layout_set_cell_data_func(combo_country, renderer, is_capital_sensitive, NULL, NULL);
-        // See IsCapitalSensitive for the converted cell data function.
-
+        // C: language_pick_country(country_files); — sorts the files with the
+        // language-preferred country first, before the model is built.
         Language.LanguagePickCountry(countryFiles);
+
+        // C: model = treeview_create_country_list(country_files);
+        //     gtk_combo_box_set_model(combo_country, model);
+        //     gtk_cell_layout_set_cell_data_func(..., is_capital_sensitive, ...);
+        // See PopulateComboCountry for the GtkDropDown model, and
+        // IsCapitalSensitive for the converted cell data function.
+        if (windowStartup is StartupWindow startup)
+            startup.PopulateComboCountry(countryFiles);
 
         // TODO: misc_callback_show_team_list (src/misc_callback_func.c not yet converted).
         // C: if (country.sid != NULL)

@@ -23,7 +23,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkComboBox" id="combo_country">
+              <object class="GtkDropDown" id="combo_country">
                 <property name="visible">1</property>
                 <property name="can-focus">1</property>
               </object>
@@ -86,7 +86,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkComboBox" id="combobox_start_league">
+          <object class="GtkDropDown" id="combobox_start_league">
             <property name="visible">1</property>
           </object>
         </child>
