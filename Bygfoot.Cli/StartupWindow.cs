@@ -57,9 +57,8 @@ public partial class StartupWindow
         _teamSelectionOk.OnClicked += OnTeamSelectionOkClicked;
         _buttonTeamSelectionBack.OnClicked += OnButtonTeamSelectionBackClicked;
         _teamSelectionCancel.OnClicked += OnTeamSelectionCancelClicked;
-        // C: the combo's "changed" signal. GtkDropDown has no "changed" signal,
-        // so the selection change is observed through its "selected" property.
-        Gtk.DropDown.SelectedPropertyDefinition.Notify(_comboCountry, OnComboCountryChanged, false);
+        // C: the combo's "changed" signal. The country tree's selection change is
+        // observed through the selection model (see PopulateComboCountry).
         _entryPlayerName.OnActivate += OnEntryPlayerNameActivate;
 
         Show();
@@ -244,8 +243,7 @@ public partial class StartupWindow
         Debug.DebugPrintMessage("on_combo_country_changed\n");
 
         // C: GtkTreeIter iter; gtk_combo_box_get_active_iter(combobox, &iter);
-        // GTK4: a GtkDropDown exposes its choice through the selected item rather
-        // than a tree model iter.
+        // GTK4: a GtkDropDown exposes its choice through the selected item.
         if (_comboCountry.SelectedItem is null)
             return;
 
@@ -253,21 +251,28 @@ public partial class StartupWindow
         //        misc_callback_show_team_list(combobox, buf);   // buf = column 1 (country file)
         //     else
         //        gtk_widget_set_sensitive(button_add_player, FALSE);
-        // A GtkDropDown list is flat (it has no capital sub-rows), so the selected
-        // row is a country and its team list is shown; the "has child" branch has
-        // no equivalent and the add-user button is left as-is.
+        // Continent header rows are not selectable, so the selected row is a
+        // country.
+        if (_comboCountry.SelectedItem is ContinentItem)
+        {
+            // C: the capital rows are insensitive - the add-user button is off.
+            _buttonAddPlayer.Sensitive = false;
+            return;
+        }
+
         // TODO: misc_callback_show_team_list (src/misc_callback_func.c not yet
         // converted) - the country file of the selected item resolves to
         // ((CountryItem)_comboCountry.SelectedItem).CountryFile.
     }
 
     /// <summary>
-    /// Fill the country drop down with the country definition files.
+    /// Fill the country dropdown with the country definition files.
     /// Corresponds to the combo box model setup of the C function
     /// window_show_startup (src/window.c): gtk_combo_box_set_model with
     /// the treeview_create_country_list model (src/treeview.c). The GTK3
-    /// combo box showed a tree of continents with flag and name rows;
-    /// the GtkDropDown replacement shows the same countries as a flat list.
+    /// combo box showed a tree of continents with flag and name rows; the
+    /// GtkDropDown replacement shows the same hierarchy with the continent
+    /// as a heading row and the countries beneath it.
     /// </summary>
     /// <param name="countryFiles">The country file paths, already sorted by
     /// LanguagePickCountry with the language-preferred country first.</param>
@@ -275,48 +280,78 @@ public partial class StartupWindow
     {
         // C: model = treeview_create_country_list(country_files);
         //     gtk_combo_box_set_model(combo_country, model);
-        // The GtkDropDown model is a flat list store of country entries.
-        Gio.ListStore model = Gio.ListStore.New(CountryItem.GetGType());
+        // The C combo box showed a tree of continents with country rows
+        // beneath them. The GtkDropDown replacement shows a flat list with
+        // the continents as heading rows.
+        HashSet<string> addedFiles = new(StringComparer.Ordinal);
+        HashSet<string> addedContinents = new(StringComparer.Ordinal);
 
-        HashSet<string> addedNames = new();
+        // C: the rows are the path parts of <continent>/<country>/country_x.xml
+        Gio.ListStore model = Gio.ListStore.New(GObject.Object.GetGType());
+
+        string? preferredFile = countryFiles.Count > 0 ? countryFiles[0] : null;
+
+        // Group the country files by continent, preserving the sorted order.
         foreach (string countryFile in countryFiles)
         {
             // C: the rows are the path parts of
             // <continent>/<country>/country_x.xml; only the part before the
             // file is a country, and duplicate parts are skipped.
             string[] parts = countryFile.Split('/', '\\');
-            if (parts.Length < 2 || !addedNames.Add(parts[^2]))
+            if (parts.Length < 3)
                 continue;
 
-            model.Append(CountryItem.New(parts[^2], countryFile));
+            if (!addedFiles.Add(countryFile))
+                continue;
+
+            string continentName = parts[^3];
+            string countryName = parts[^2];
+
+            if (addedContinents.Add(continentName))
+                model.Append(ContinentItem.New(continentName));
+
+            model.Append(CountryItem.New(countryName, countryFile, continentName));
         }
 
         // C: the renderers showed the flag pixbuf (column 0) and the name
         // (column 1) of the selected row.
-        Gtk.SignalListItemFactory selectedFactory = Gtk.SignalListItemFactory.New();
-        selectedFactory.OnSetup += OnSetupCountryItem;
-        selectedFactory.OnBind += OnBindCountryItem;
-        _comboCountry.SetFactory(selectedFactory);
-
-        Gtk.SignalListItemFactory listFactory = Gtk.SignalListItemFactory.New();
-        listFactory.OnSetup += OnSetupCountryItem;
-        listFactory.OnBind += OnBindCountryItem;
-        _comboCountry.SetListFactory(listFactory);
+        Gtk.SignalListItemFactory factory = Gtk.SignalListItemFactory.New();
+        factory.OnSetup += OnSetupCountryItem;
+        factory.OnBind += OnBindCountryItem;
+        _comboCountry.SetFactory(factory);
 
         _comboCountry.SetModel(model);
 
         // C: gtk_combo_box_set_active(combo_country, country_index) is
-        // commented out in the C code; a GtkDropDown always shows its
-        // selected item, which defaults to the first (preferred) country.
+        // commented out in the C code; the default selection of the C combo
+        // box was the first (language-preferred) country.
+        if (preferredFile != null)
+        {
+            for (uint i = 0; i < model.GetNItems(); i++)
+            {
+                if (model.GetObject(i) is CountryItem country &&
+                    country.CountryFile == preferredFile)
+                {
+                    _comboCountry.SetSelected(i);
+                    break;
+                }
+            }
+        }
+
+        // C: the combo box's "changed" signal. GtkDropDown has no "changed"
+        // signal, so the selection change is observed through its "selected"
+        // property.
+        Gtk.DropDown.SelectedPropertyDefinition.Notify(_comboCountry, OnComboCountryChanged, false);
     }
 
     /// <summary>
-    /// Set up the widgets of a country list entry (a flag image and a name
-    /// label). Corresponds to the cell renderer setup of the C combo box.
+    /// Set up the widgets of a country row (a flag image and a name label).
+    /// Corresponds to the cell renderer setup of the C combo box.
     /// </summary>
     private static void OnSetupCountryItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.SetupSignalArgs args)
     {
-        Gtk.ListItem listItem = (Gtk.ListItem)args.Object;
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
 
         Gtk.Box box = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         box.Append(Gtk.Image.New());
@@ -326,36 +361,54 @@ public partial class StartupWindow
     }
 
     /// <summary>
-    /// Bind a country entry to its list widgets (flag image and name label).
+    /// Bind a country row to its widgets (flag image and name label).
     /// Corresponds to the cell data function is_capital_sensitive of the C
-    /// combo box, which showed the flag of country rows.
+    /// combo box, which showed the flag of country rows and made the
+    /// capital rows insensitive. Continent rows are shown as heading rows
+    /// and are not selectable.
     /// </summary>
     private static void OnBindCountryItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.BindSignalArgs args)
     {
         if (args.Object is not Gtk.ListItem listItem)
             return;
 
-        if (listItem.GetItem() is not CountryItem item)
+        if (listItem.GetItem() is not GObject.Object item)
             return;
 
         if (listItem.GetChild() is not Gtk.Box box)
             return;
 
-        if (box.GetFirstChild() is Gtk.Image image)
+        Gtk.Image? image = box.GetFirstChild() as Gtk.Image;
+        Gtk.Label? label = image?.GetNextSibling() as Gtk.Label;
+
+        if (item is ContinentItem continent)
         {
+            // C: the capital rows — the continent heading.
+            label?.SetText(continent.Name);
+            label?.AddCssClass("heading");
+            image?.SetVisible(false);
+
+            // C: is_capital_sensitive — capital (continent) rows are not
+            // sensitive, so they cannot be selected.
+            listItem.Selectable = false;
+        }
+        else if (item is CountryItem country)
+        {
+            label?.SetText(country.Name);
+            label?.RemoveCssClass("heading");
+
             // C: treeview_helper_insert_icon loads "flag_<name>.png" from
             // the support files if it exists; otherwise no image.
-            if (FileHelper.FindSupportFile(item.FlagFile, false) is { } flagFile)
+            if (FileHelper.FindSupportFile(country.FlagFile, false) is { } flagFile)
             {
-                image.SetFromFile(flagFile);
-                image.SetVisible(true);
+                image?.SetFromFile(flagFile);
+                image?.SetVisible(true);
             }
             else
-                image.SetVisible(false);
-        }
+                image?.SetVisible(false);
 
-        if (box.GetFirstChild()?.GetNextSibling() is Gtk.Label label)
-            label.SetText(item.Name);
+            listItem.Selectable = true;
+        }
     }
 
     /// <summary>
