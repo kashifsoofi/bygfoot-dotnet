@@ -113,7 +113,7 @@ public static class FixturesXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        FixturesXmlLoadSaveReadText(reader.ReadString());
+                        FixturesXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

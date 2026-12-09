@@ -217,7 +217,7 @@ public static class TeamsXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        TeamsXmlLoadSaveReadText(reader.ReadString());
+                        TeamsXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

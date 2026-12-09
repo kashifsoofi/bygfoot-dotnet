@@ -123,7 +123,7 @@ public static class MiscXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        MiscXmlLoadSaveReadText(reader.ReadString());
+                        MiscXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

@@ -103,7 +103,7 @@ public static class SeasonStatsXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        SeasonStatsXmlLoadSaveReadText(reader.ReadString());
+                        SeasonStatsXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

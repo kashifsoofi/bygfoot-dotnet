@@ -11,6 +11,10 @@
       <object class="GtkBox" id="vbox2">
         <property name="visible">1</property>
         <property name="orientation">1</property>
+        <property name="margin-start">6</property>
+        <property name="margin-end">6</property>
+        <property name="margin-top">6</property>
+        <property name="margin-bottom">6</property>
         <child>
           <object class="GtkBox" id="vbox34">
             <property name="visible">1</property>
@@ -41,6 +45,8 @@
             <property name="visible">1</property>
             <property name="can-focus">1</property>
             <property name="position">200</property>
+            <property name="width-request">-1</property>
+            <property name="height-request">150</property>
             <child>
               <object class="GtkScrolledWindow" id="scrolledwindow10">
                 <property name="visible">1</property>

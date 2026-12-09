@@ -43,6 +43,12 @@ public partial class StartupWindow
     [Gtk.Connect("checkbutton_randomise_teams")]
     private Gtk.CheckButton _checkbuttonRandomiseTeams;
 
+    [Gtk.Connect("treeview_users")]
+    private Gtk.ListView _treeViewUsers;
+
+    [Gtk.Connect("treeview_startup")]
+    private Gtk.ListView _treeViewStartup;
+
     partial void Initialize()
     {
         DefaultWidth = 550;
@@ -57,9 +63,28 @@ public partial class StartupWindow
         _teamSelectionOk.OnClicked += OnTeamSelectionOkClicked;
         _buttonTeamSelectionBack.OnClicked += OnButtonTeamSelectionBackClicked;
         _teamSelectionCancel.OnClicked += OnTeamSelectionCancelClicked;
-        // C: the combo's "changed" signal. The country tree's selection change is
-        // observed through the selection model (see PopulateComboCountry).
+        // C: the combo's "changed" signal. The country dropdown's selection
+        // change is observed through its "selected" property (see
+        // PopulateComboCountry).
         _entryPlayerName.OnActivate += OnEntryPlayerNameActivate;
+
+        // C: the two tree views of the startup window.
+        Gtk.SignalListItemFactory usersFactory = Gtk.SignalListItemFactory.New();
+        usersFactory.OnSetup += OnSetupUserItem;
+        usersFactory.OnBind += OnBindUserItem;
+        _treeViewUsers.SetFactory(usersFactory);
+        _treeViewUsers.SetSingleClickActivate(true);
+        _treeViewUsers.OnActivate += OnTreeViewUsersActivate;
+
+        Gtk.SignalListItemFactory teamFactory = Gtk.SignalListItemFactory.New();
+        teamFactory.OnSetup += OnSetupTeamItem;
+        teamFactory.OnBind += OnBindTeamItem;
+        _treeViewStartup.SetFactory(teamFactory);
+
+        // C: treeview_show_users(treeview_users) and
+        //    treeview_show_team_list(treeview_startup, FALSE, FALSE).
+        ShowUsers();
+        ShowTeamList();
 
         Show();
     }
@@ -116,9 +141,10 @@ public partial class StartupWindow
         // C: g_array_append_val(users, new_user);
         Variables.Users.Add(newUser);
 
-        // TODO: treeview_show_users(treeview_users) and
-        //       treeview_show_team_list(treeview_startup, FALSE, FALSE)
-        // (src/treeview.c not yet converted).
+        // C: treeview_show_users(treeview_users) and
+        //    treeview_show_team_list(treeview_startup, FALSE, FALSE).
+        ShowUsers();
+        ShowTeamList();
 
         // C: gtk_combo_box_set_active(combo_leagues, 0); - GtkDropDown resets
         // its selection through the "selected" property.
@@ -260,9 +286,98 @@ public partial class StartupWindow
             return;
         }
 
-        // TODO: misc_callback_show_team_list (src/misc_callback_func.c not yet
-        // converted) - the country file of the selected item resolves to
-        // ((CountryItem)_comboCountry.SelectedItem).CountryFile.
+        // C: gtk_tree_model_get(gtk_combo_box_get_model(combobox), &iter, 1, &buf, -1);
+        //     misc_callback_show_team_list(GTK_WIDGET(combobox), buf);
+        //     — buf is column 1, the country name of the selected row.
+        ShowTeamList(((CountryItem)_comboCountry.SelectedItem).Name);
+    }
+
+    /// <summary>
+    /// Show the teams from the leagues in the given country: read the
+    /// country file, fill the team and league lists, and enable the
+    /// "Add player" button. Corresponds to the C function
+    /// misc_callback_show_team_list (src/misc_callback_func.c), which is
+    /// called when the selected country changed or at startup.
+    /// </summary>
+    /// <param name="countryName">Name of the selected country, eg 'brazil'.
+    /// It is resolved to the country file 'country_&lt;name&gt;.xml' by
+    /// CountryXml.XmlCountryRead.</param>
+    public void ShowTeamList(string countryName)
+    {
+        Debug.DebugPrintMessage("misc_callback_show_team_list\n");
+
+        // C: xml_country_read(country_file, NULL); — the NULL second
+        // argument makes the C function use variables.country, and it then
+        // resets the disable options.
+        CountryXml.XmlCountryRead(countryName, Variables.Country);
+        
+        // C: treeview_show_team_list(treeview_startup, FALSE, FALSE).
+        ShowTeamList();
+
+        // C: treeview_show_leagues_combo().
+        ShowLeaguesCombo();
+
+        // C: gtk_widget_set_sensitive(lookup_widget(widget, "button_add_player"), TRUE).
+        _buttonAddPlayer.Sensitive = true;
+    }
+
+    /// <summary>
+    /// Fill the start league combo with the leagues of the selected country.
+    /// Corresponds to the C function treeview_show_leagues_combo
+    /// (src/treeview.c), whose model is treeview_create_league_list: the
+    /// first row is the "Current league" entry, followed by the names of
+    /// the country's leagues.
+    /// </summary>
+    private void ShowLeaguesCombo()
+    {
+        Gio.ListStore model = Gio.ListStore.New(GObject.Object.GetGType());
+
+        // C: the first row is the gettext'd "Current league" entry; the
+        // port has no gettext bindings, so the literal is used (see
+        // Language.cs).
+        model.Append(LeagueListItem.New("Current league"));
+
+        foreach (League league in Variables.Country.Leagues)
+            model.Append(LeagueListItem.New(league.Name));
+
+        Gtk.SignalListItemFactory factory = Gtk.SignalListItemFactory.New();
+        factory.OnSetup += OnSetupLeagueItem;
+        factory.OnBind += OnBindLeagueItem;
+        _comboBoxStartLeague.SetFactory(factory);
+        _comboBoxStartLeague.SetModel(model);
+
+        // C: gtk_combo_box_set_active(combo_leagues, 0).
+        _comboBoxStartLeague.SetSelected(0);
+    }
+
+    /// <summary>
+    /// Set up the widget of a league combo row. Corresponds to the text
+    /// renderer of the C combo box (src/treeview.c), which shows the league
+    /// name only.
+    /// </summary>
+    private static void OnSetupLeagueItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.SetupSignalArgs args)
+    {
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
+
+        Gtk.Label label = Gtk.Label.New(string.Empty);
+        listItem.SetChild(label);
+    }
+
+    /// <summary>
+    /// Bind a league combo row to its label. Corresponds to the C combo
+    /// box, which shows the name column of the model.
+    /// </summary>
+    private static void OnBindLeagueItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.BindSignalArgs args)
+    {
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
+
+        if (listItem.GetItem() is not LeagueListItem leagueItem)
+            return;
+
+        if (listItem.GetChild() is Gtk.Label label)
+            label.SetText(leagueItem.Name);
     }
 
     /// <summary>
@@ -421,5 +536,267 @@ public partial class StartupWindow
 
         // C: on_button_add_player_clicked(NULL, NULL);
         OnButtonAddPlayerClicked(null, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Show the list of users. Corresponds to the C function
+    /// treeview_show_users (src/treeview.c), which clears the treeview, sets
+    /// up its columns and fills the model from the users array.
+    /// </summary>
+    private void ShowUsers()
+    {
+        // C: the rows are <index, name, team, league> (treeview_create_users).
+        Gio.ListStore model = Gio.ListStore.New(GObject.Object.GetGType());
+
+        for (int i = 0; i < Variables.Users.Count; i++)
+        {
+            User user = Variables.Users[i];
+
+            // C: the league column showed the league the user's team belongs
+            // to (league_cup_get_name_string of the team's clid).
+            string leagueName = user.Team != null
+                ? League.LeagueCupGetNameString(user.Team.Clid)
+                : string.Empty;
+
+            model.Append(UserListItem.New(user, leagueName, i + 1));
+        }
+
+        Gtk.SingleSelection selection = Gtk.SingleSelection.New(model);
+        _treeViewUsers.SetModel(selection);
+    }
+
+    /// <summary>
+    /// Show the list of teams. Corresponds to the C function
+    /// treeview_show_team_list (src/treeview.c), called with show_cup_teams
+    /// and show_user_teams both FALSE: only the non-user teams of the
+    /// country's leagues are listed.
+    /// </summary>
+    private void ShowTeamList()
+    {
+        // C: the rows are <number, flag, team, league>.
+        Gio.ListStore model = Gio.ListStore.New(GObject.Object.GetGType());
+
+        int cnt = 1;
+        foreach (League league in Variables.Country.Leagues)
+        {
+            foreach (Team team in league.Teams)
+            {
+                // C: teams of the user are not shown (team_is_user returns -1).
+                if (Team.IsUser(team) == -1)
+                    model.Append(TeamListItem.New(team, league.Name, cnt++));
+            }
+        }
+
+        Gtk.SingleSelection selection = Gtk.SingleSelection.New(model);
+        _treeViewStartup.SetModel(selection);
+    }
+
+    /// <summary>
+    /// Set up the widgets of a user row (index, name, team and league
+    /// columns). Corresponds to the columns of the C users treeview.
+    /// </summary>
+    private static void OnSetupUserItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.SetupSignalArgs args)
+    {
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
+
+        Gtk.Box box = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        for (int i = 0; i < 4; i++)
+            box.Append(Gtk.Label.New(string.Empty));
+
+        listItem.SetChild(box);
+    }
+
+    /// <summary>
+    /// Bind a user row to its widgets (index, name, team and league).
+    /// </summary>
+    private static void OnBindUserItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.BindSignalArgs args)
+    {
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
+
+        if (listItem.GetItem() is not UserListItem userItem)
+            return;
+
+        if (listItem.GetChild() is not Gtk.Box box)
+            return;
+
+        string[] texts =
+        {
+            userItem.Index.ToString(),
+            userItem.User?.Name ?? string.Empty,
+            userItem.User?.Team?.Name ?? string.Empty,
+            userItem.LeagueName
+        };
+
+        int col = 0;
+        Gtk.Widget? child = box.GetFirstChild();
+        while (child != null && col < texts.Length)
+        {
+            if (child is Gtk.Label label)
+                label.SetText(texts[col]);
+            col++;
+            child = child.GetNextSibling();
+        }
+    }
+
+    /// <summary>
+    /// A user row was activated. Corresponds to the C handler
+    /// on_treeview_users_button_press_event, which removes the clicked user
+    /// (misc_callback_remove_user, src/misc_callback_func.c).
+    /// </summary>
+    private void OnTreeViewUsersActivate(ListView sender, ListView.ActivateSignalArgs args)
+    {
+        // C: the users treeview removed the user of the clicked row.
+        if (args.Position >= (uint)Variables.Users.Count)
+            return;
+
+        // C: user_remove(idx, FALSE);
+        User.Remove((int)args.Position, false);
+
+        // C: treeview_show_users(treeview_users) and
+        //    treeview_show_team_list(treeview_startup, FALSE, FALSE).
+        ShowUsers();
+        ShowTeamList();
+
+        if (Variables.Users.Count == 0)
+        {
+            // C: the "Start" button is off and the country combo is on again.
+            _teamSelectionOk.Sensitive = false;
+            _comboCountry.Sensitive = true;
+        }
+    }
+
+    /// <summary>
+    /// Set up the widgets of a team row (index, team and league columns).
+    /// Corresponds to the columns of the C team list treeview.
+    /// </summary>
+    private static void OnSetupTeamItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.SetupSignalArgs args)
+    {
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
+
+        Gtk.Box box = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        for (int i = 0; i < 3; i++)
+            box.Append(Gtk.Label.New(string.Empty));
+
+        listItem.SetChild(box);
+    }
+
+    /// <summary>
+    /// Bind a team row to its widgets (index, team and league).
+    /// </summary>
+    private static void OnBindTeamItem(Gtk.SignalListItemFactory factory, Gtk.SignalListItemFactory.BindSignalArgs args)
+    {
+        if (args.Object is not Gtk.ListItem listItem)
+            return;
+
+        if (listItem.GetItem() is not TeamListItem teamItem)
+            return;
+
+        if (listItem.GetChild() is not Gtk.Box box)
+            return;
+
+        string[] texts =
+        {
+            teamItem.Index.ToString(),
+            teamItem.Team?.Name ?? string.Empty,
+            teamItem.LeagueName
+        };
+
+        int col = 0;
+        Gtk.Widget? child = box.GetFirstChild();
+        while (child != null && col < texts.Length)
+        {
+            if (child is Gtk.Label label)
+                label.SetText(texts[col]);
+            col++;
+            child = child.GetNextSibling();
+        }
+    }
+}
+
+/// <summary>
+/// A team entry of the startup window's team list. The C tree view showed
+/// the teams of the country's leagues as flag, name and league columns;
+/// the GtkListView replacement shows the same row.
+/// </summary>
+[GObject.Subclass<GObject.Object>]
+public partial class TeamListItem
+{
+    /// <summary>The team this entry represents.</summary>
+    public Team Team { get; set; }
+
+    /// <summary>The name of the league the team belongs to.</summary>
+    public string LeagueName { get; set; } = string.Empty;
+
+    /// <summary>The number of the entry (1-based), shown as the index column.</summary>
+    public int Index { get; set; }
+
+    /// <summary>
+    /// Create a team entry. GObject instances are created through
+    /// NewWithProperties, so this factory supplies the entry values.
+    /// </summary>
+    public static TeamListItem New(Team team, string leagueName, int index)
+    {
+        TeamListItem item = TeamListItem.NewWithProperties([]);
+        item.Team = team;
+        item.LeagueName = leagueName;
+        item.Index = index;
+        return item;
+    }
+}
+
+/// <summary>
+/// A league entry of the startup window's start league combo. The C combo
+/// box showed the "Current league" entry and the names of the country's
+/// leagues; the GtkDropDown replacement shows the same rows.
+/// </summary>
+[GObject.Subclass<GObject.Object>]
+public partial class LeagueListItem
+{
+    /// <summary>The name displayed for the entry.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Create a league entry. GObject instances are created through
+    /// NewWithProperties, so this factory supplies the entry values.
+    /// </summary>
+    public static LeagueListItem New(string name)
+    {
+        LeagueListItem item = LeagueListItem.NewWithProperties([]);
+        item.Name = name;
+        return item;
+    }
+}
+
+/// <summary>
+/// A user entry of the startup window's user list. The C tree view showed
+/// the added users as name, team and league columns; the GtkListView
+/// replacement shows the same row.
+/// </summary>
+[GObject.Subclass<GObject.Object>]
+public partial class UserListItem
+{
+    /// <summary>The user this entry represents.</summary>
+    public User User { get; set; }
+
+    /// <summary>The name of the league this entry belongs to.</summary>
+    public string LeagueName { get; set; } = string.Empty;
+
+    /// <summary>The number of the entry (1-based), shown as the index column.</summary>
+    public int Index { get; set; }
+
+    /// <summary>
+    /// Create a user entry. GObject instances are created through
+    /// NewWithProperties, so this factory supplies the entry values.
+    /// </summary>
+    public static UserListItem New(User user, string leagueName, int index)
+    {
+        UserListItem item = UserListItem.NewWithProperties([]);
+        item.User = user;
+        item.LeagueName = leagueName;
+        item.Index = index;
+        return item;
     }
 }

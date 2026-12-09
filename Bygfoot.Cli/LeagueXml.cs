@@ -53,6 +53,7 @@ public static class LeagueXml
 
     private const string AttNameJoinedLeagueRr = "rr";
     private const string AttNameNewTableName = "name";
+    private const string AttNameWeekBreakLength = "length";
 
     private const float MaxPlayerSkill = 9900000f;
 
@@ -105,6 +106,9 @@ public static class LeagueXml
     }
 
     private static XmlLeagueStates State = XmlLeagueStates.StateLeague;
+    // C: the global new_league is a zero-initialized struct; the <league>
+    // start element creates the real league, so this placeholder is never
+    // parsed and must not consume an id from the counter.
     private static League NewLeague = new League();
 
     /// <summary>
@@ -128,7 +132,9 @@ public static class LeagueXml
             return;
 
         State = XmlLeagueStates.StateLeague;
-        NewLeague = new League();
+        // C: xml_league_read does not create the league itself; the <league>
+        // start element handler calls league_new(TRUE), which consumes one
+        // id from the counter.
 
         using (var reader = XmlReader.Create(fileName))
         {
@@ -161,7 +167,7 @@ public static class LeagueXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlLeagueReadText(reader.ReadString());
+                        XmlLeagueReadText(reader.Value);
                         break;
                 }
 
@@ -186,7 +192,7 @@ public static class LeagueXml
     public static League XmlLeagueReadFromNode(XmlNode node)
     {
         State = XmlLeagueStates.StateLeague;
-        NewLeague = new League();
+        NewLeague = League.New(true);
 
         ProcessLeagueElement(node);
 
@@ -234,7 +240,8 @@ public static class LeagueXml
         switch (elementName)
         {
             case TagLeague:
-                NewLeague = new League();
+                // C: new_league = league_new(TRUE) with the default values.
+                NewLeague = League.New(true);
                 State = XmlLeagueStates.StateLeague;
                 break;
             case TagLayer:
@@ -353,6 +360,16 @@ public static class LeagueXml
                 break;
             case TagDefWeekBreak:
                 State = XmlLeagueStates.StateWeekBreak;
+                // C: the <break_in> start element creates the week break
+                // entry; its length comes from the 'length' attribute
+                // (default -1000), the week number from the element text.
+                NewLeague.WeekBreaks.Add(new WeekBreak
+                {
+                    Length = getAttribute(AttNameWeekBreakLength) is string weekBreakLengthAttr
+                        && float.TryParse(weekBreakLengthAttr, out float parsedLength)
+                        ? (int)parsedLength
+                        : -1000
+                });
                 break;
             case TagDefYellowRed:
                 State = XmlLeagueStates.StateYellowRed;

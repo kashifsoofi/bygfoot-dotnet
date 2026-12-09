@@ -128,7 +128,7 @@ public static class TransfersXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        TransfersXmlLoadSaveReadText(reader.ReadString());
+                        TransfersXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

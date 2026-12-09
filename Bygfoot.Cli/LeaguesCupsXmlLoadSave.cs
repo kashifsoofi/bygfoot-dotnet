@@ -87,7 +87,7 @@ public static class LeaguesCupsXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        LeaguesCupsXmlLoadSaveReadText(reader.ReadString());
+                        LeaguesCupsXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

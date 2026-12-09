@@ -134,7 +134,7 @@ public static class LiveGameXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        LiveGameXmlLoadSaveReadText(reader.ReadString());
+                        LiveGameXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

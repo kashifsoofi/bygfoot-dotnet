@@ -101,7 +101,7 @@ public static class NewsXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlNewsReadText(reader.ReadString());
+                        XmlNewsReadText(reader.Value);
                         break;
                 }
 

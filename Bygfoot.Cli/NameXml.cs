@@ -81,7 +81,7 @@ public static class NameXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlNameReadText(reader.ReadString());
+                        XmlNameReadText(reader.Value);
                         break;
                 }
 

@@ -57,6 +57,16 @@ public static class CountryXml
         if (string.IsNullOrEmpty(fileName))
             return;
 
+        // C: free_country(cntry, TRUE); — the old country is discarded
+        // before the new file is read, so the arrays start empty and the
+        // sid falls back to the C default.
+        cntry.Name = string.Empty;
+        cntry.Symbol = string.Empty;
+        cntry.SId = "NONAME";
+        cntry.Leagues.Clear();
+        cntry.Cups.Clear();
+        cntry.AllCups.Clear();
+
         State = XmlCountryStates.StateCountry;
         Cntry = cntry;
 
@@ -91,7 +101,7 @@ public static class CountryXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlCountryReadText(reader.ReadString(), Cntry);
+                        XmlCountryReadText(reader.Value, Cntry);
                         break;
                 }
 

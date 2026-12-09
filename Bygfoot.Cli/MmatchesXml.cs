@@ -88,7 +88,7 @@ public static class MmatchesXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        MmatchesReadText(reader.ReadString());
+                        MmatchesReadText(reader.Value);
                         break;
                 }
 

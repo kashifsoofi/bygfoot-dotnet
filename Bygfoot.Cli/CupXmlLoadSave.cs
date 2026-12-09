@@ -193,7 +193,7 @@ public static class CupXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        CupXmlLoadSaveReadText(reader.ReadString());
+                        CupXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

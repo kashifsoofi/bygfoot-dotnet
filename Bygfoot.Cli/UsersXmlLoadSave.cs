@@ -292,7 +292,7 @@ public static class UsersXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        UsersXmlLoadSaveReadText(reader.ReadString());
+                        UsersXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

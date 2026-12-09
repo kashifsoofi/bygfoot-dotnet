@@ -94,7 +94,7 @@ public static class TableXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        TableXmlLoadSaveReadText(reader.ReadString());
+                        TableXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

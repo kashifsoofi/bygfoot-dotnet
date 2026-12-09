@@ -114,7 +114,7 @@ public static class LgCommentaryXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlLgCommentaryReadText(reader.ReadString(), lgCommentary);
+                        XmlLgCommentaryReadText(reader.Value, lgCommentary);
                         break;
                 }
 

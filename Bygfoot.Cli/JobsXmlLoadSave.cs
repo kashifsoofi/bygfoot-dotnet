@@ -105,7 +105,7 @@ public static class JobsXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        JobsXmlLoadSaveReadText(reader.ReadString());
+                        JobsXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

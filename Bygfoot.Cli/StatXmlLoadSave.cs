@@ -100,7 +100,7 @@ public static class StatXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        StatXmlLoadSaveReadText(reader.ReadString());
+                        StatXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

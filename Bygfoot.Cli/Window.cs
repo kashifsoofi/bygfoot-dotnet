@@ -376,14 +376,24 @@ public static class Window
         if (windowStartup is StartupWindow startup)
             startup.PopulateComboCountry(countryFiles);
 
-        // TODO: misc_callback_show_team_list (src/misc_callback_func.c not yet converted).
         // C: if (country.sid != NULL)
         //        misc_callback_show_team_list(combo_country, country.sid);
         //    else if (last_country != NULL)
         //        misc_callback_show_team_list(combo_country, last_country);
         //    else
         //        misc_callback_show_team_list(combo_country, country_files[len - 1]);
+        string countryName;
+        if (!string.IsNullOrEmpty(Variables.Country.SId))
+            countryName = Variables.Country.SId;
+        else if (!string.IsNullOrEmpty(lastCountry))
+            countryName = lastCountry;
+        else
+            countryName = countryFiles[countryFiles.Count - 1];
 
+        if (windowStartup is StartupWindow startupWindow)
+            startupWindow.ShowTeamList(countryName);
+
+        // C: if (last_country != NULL) g_free(last_country); — no-op under C# GC.
         // C: free_gchar_array(&country_files) — no-op under C# GC.
     }
 

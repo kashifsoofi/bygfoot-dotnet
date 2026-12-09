@@ -104,7 +104,7 @@ public static class NewspaperXmlLoadSave
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        NewspaperXmlLoadSaveReadText(reader.ReadString());
+                        NewspaperXmlLoadSaveReadText(reader.Value);
                         break;
                 }
 

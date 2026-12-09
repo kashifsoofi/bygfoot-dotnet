@@ -121,7 +121,7 @@ public static class TeamXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlTeamReadText(reader.ReadString());
+                        XmlTeamReadText(reader.Value);
                         break;
                 }
 

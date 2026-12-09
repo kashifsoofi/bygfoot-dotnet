@@ -60,6 +60,7 @@ public static class CupXml
     private const string TagProperty = "property";
 
     private const string AttNameCupRoundWaitRound = "round";
+    private const string AttNameWeekBreakLength = "length";
 
     private const float MaxTalentDiffDivisor = 10000f;
 
@@ -117,9 +118,9 @@ public static class CupXml
     }
 
     private static XmlCupStates State = XmlCupStates.StateCup;
-    private static Cup NewCup = new Cup();
-    private static CupRound NewRound = new CupRound();
-    private static CupChooseTeam NewChooseTeam = new CupChooseTeam();
+    private static Cup NewCup = Cup.New(false);
+    private static CupRound NewRound = Cup.CupRoundNew();
+    private static CupChooseTeam NewChooseTeam = Cup.CupChooseTeamNew();
     private static WeekBreak NewWeekBreak = new WeekBreak();
     private static CupRoundWait NewWait = new CupRoundWait();
 
@@ -144,9 +145,10 @@ public static class CupXml
             return;
 
         State = XmlCupStates.StateCup;
-        NewCup = new Cup();
-        NewRound = new CupRound();
-        NewChooseTeam = new CupChooseTeam();
+        // C: new_cup = cup_new(FALSE) and friends apply the defaults.
+        NewCup = Cup.New(false);
+        NewRound = Cup.CupRoundNew();
+        NewChooseTeam = Cup.CupChooseTeamNew();
         NewWeekBreak = new WeekBreak();
         NewWait = new CupRoundWait();
 
@@ -181,7 +183,7 @@ public static class CupXml
                     case XmlNodeType.CDATA:
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        XmlCupReadText(reader.ReadString());
+                        XmlCupReadText(reader.Value);
                         break;
                 }
 
@@ -205,9 +207,9 @@ public static class CupXml
     public static Cup XmlCupReadFromNode(XmlNode node)
     {
         State = XmlCupStates.StateCup;
-        NewCup = new Cup();
-        NewRound = new CupRound();
-        NewChooseTeam = new CupChooseTeam();
+        NewCup = Cup.New(false);
+        NewRound = Cup.CupRoundNew();
+        NewChooseTeam = Cup.CupChooseTeamNew();
         NewWeekBreak = new WeekBreak();
         NewWait = new CupRoundWait();
 
@@ -256,7 +258,8 @@ public static class CupXml
         switch (elementName)
         {
             case TagCup:
-                NewCup = new Cup();
+                // C: new_cup = cup_new(FALSE) applies the defaults.
+                NewCup = Cup.New(false);
                 State = XmlCupStates.StateCup;
                 break;
             case TagGroup:
@@ -276,7 +279,7 @@ public static class CupXml
                 break;
             case TagCupRound:
                 State = XmlCupStates.StateCupRound;
-                NewRound = new CupRound();
+                NewRound = Cup.CupRoundNew();
                 break;
             case TagCupRoundName:
                 State = XmlCupStates.StateCupRoundName;
@@ -319,6 +322,9 @@ public static class CupXml
                 break;
             case TagCupRoundWait:
                 State = XmlCupStates.StateCupRoundWait;
+                // C: the struct is appended by value, so each tag gets a
+                // fresh struct instead of mutating a shared one.
+                NewWait = new CupRoundWait();
                 string roundAttribute = getAttribute(AttNameCupRoundWaitRound);
                 NewWait.CupRound = (roundAttribute != null && int.TryParse(roundAttribute, out int cupRound))
                     ? cupRound - 1
@@ -338,7 +344,71 @@ public static class CupXml
                 break;
             case TagChooseTeam:
                 State = XmlCupStates.StateChooseTeam;
-                NewChooseTeam = new CupChooseTeam();
+                NewChooseTeam = Cup.CupChooseTeamNew();
+                break;
+            case TagChooseTeamSid:
+                State = XmlCupStates.StateChooseTeamSid;
+                break;
+            case TagChooseTeamNumberOfTeams:
+                State = XmlCupStates.StateChooseTeamNumberOfTeams;
+                break;
+            case TagChooseTeamStartIdx:
+                State = XmlCupStates.StateChooseTeamStartIdx;
+                break;
+            case TagChooseTeamEndIdx:
+                State = XmlCupStates.StateChooseTeamEndIdx;
+                break;
+            case TagChooseTeamRandomly:
+                State = XmlCupStates.StateChooseTeamRandomly;
+                break;
+            case TagChooseTeamGenerate:
+                State = XmlCupStates.StateChooseTeamGenerate;
+                break;
+            case TagChooseTeamSkipGroupCheck:
+                State = XmlCupStates.StateChooseTeamSkipGroupCheck;
+                break;
+            case TagChooseTeamFromTable:
+                State = XmlCupStates.StateChooseTeamFromTable;
+                break;
+            case TagChooseTeamPreload:
+                State = XmlCupStates.StateChooseTeamPreload;
+                break;
+            case TagDefName:
+                State = XmlCupStates.StateName;
+                break;
+            case TagDefShortName:
+                State = XmlCupStates.StateShortName;
+                break;
+            case TagDefSymbol:
+                State = XmlCupStates.StateSymbol;
+                break;
+            case TagDefSid:
+                State = XmlCupStates.StateSid;
+                break;
+            case TagDefProperty:
+                State = XmlCupStates.StateProperty;
+                break;
+            case TagDefWeekGap:
+                State = XmlCupStates.StateWeekGap;
+                break;
+            case TagDefWeekBreak:
+                State = XmlCupStates.StateWeekBreak;
+                // C: the <break_in> start element reads the length attribute
+                // (default -1000); the week number comes from the element
+                // text and is appended on the end tag.
+                NewWeekBreak = new WeekBreak
+                {
+                    Length = getAttribute(AttNameWeekBreakLength) is string weekBreakLengthAttr
+                        && float.TryParse(weekBreakLengthAttr, out float parsedLength)
+                        ? (int)parsedLength
+                        : -1000
+                };
+                break;
+            case TagDefSkipWeeksWith:
+                State = XmlCupStates.StateSkipWeeksWith;
+                break;
+            case TagDefYellowRed:
+                State = XmlCupStates.StateYellowRed;
                 break;
             default:
                 Debug.DebugPrintMessage($"xml_cup_read_start_element: unknown tag: {elementName}; I'm in state {State}");
@@ -376,12 +446,21 @@ public static class CupXml
             case TagLastWeek:
             case TagAddWeek:
             case TagWeekGap:
-            case TagDefWeekBreak:
             case TagSkipWeeksWith:
             case TagDefYellowRed:
             case TagTalentDiff:
             case TagCupRounds:
                 State = XmlCupStates.StateCup;
+                break;
+            case TagDefWeekBreak:
+                // C: the <break_in> end element appends the pending week
+                // break (struct copy) to the cup's week breaks array.
+                State = XmlCupStates.StateCup;
+                NewCup.WeekBreaks.Add(new WeekBreak
+                {
+                    WeekNumber = NewWeekBreak.WeekNumber,
+                    Length = NewWeekBreak.Length
+                });
                 break;
             case TagCupRound:
                 State = XmlCupStates.StateCupRounds;

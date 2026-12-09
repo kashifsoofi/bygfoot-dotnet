@@ -69,7 +69,13 @@ public static class FileHelper
     {
         foreach (string directory in Variables.SupportDirectories)
         {
-            string pathname = Path.Combine(directory, filename);
+            // C: g_strdup_printf("%s%s%s", directory, G_DIR_SEPARATOR, filename)
+            // — a plain concatenation. Path.Combine can not be used here,
+            // because a filename starting with the separator (e.g. a
+            // definitions-root-relative country file like
+            // "&lt;structure&gt;/south_america/brazil/country_brazil.xml") would be
+            // treated as an absolute path and the search directory dropped.
+            string pathname = string.Concat(directory, Path.DirectorySeparatorChar, filename);
             if (File.Exists(pathname))
                 return pathname;
         }
