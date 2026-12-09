@@ -1,293 +1,89 @@
+using System.Globalization;
 using System.Xml;
+using System.Xml.Serialization;
 
 namespace Bygfoot.Cli;
 
 /// <summary>
 /// Static class to handle the reading of news XML files.
 /// Corresponds to the C module src/xml_news.h and src/xml_news.c
-/// (xml_news_read, xml_news_read_start_element, xml_news_read_end_element
-/// and xml_news_read_text, xml_news_article_type_to_int).
+/// (xml_news_read, xml_news_read_start_element, xml_news_read_end_element,
+/// xml_news_read_text and xml_news_article_type_to_int).
+///
+/// The C markup-parser callbacks and the STATE_* state enum are replaced by
+/// XmlSerializer: the file is deserialized into the XmlNews* proxy types
+/// below, and XmlNews.ToArticles() maps the values onto the domain POCOs
+/// (NewsArticle, NewsText). The priority/condition are kept as strings on
+/// the proxies so the same leniency as the C parser is kept (an unparsable
+/// priority falls back to the default instead of throwing).
 /// </summary>
 public static class NewsXml
 {
-    private const string TagNews = "news";
-    private const string TagArticle = "news_article";
-    private const string TagArticleType = "type";
-    private const string TagArticleCondition = "condition";
-    private const string TagArticlePriority = "priority";
-    private const string TagArticleTitle = "title";
-    private const string TagArticleSubtitle = "subtitle";
+    // Element and attribute names of the news files. Internal (not private)
+    // because the XmlNews* proxy types below, which are top-level, reference
+    // them in their [Xml...] attributes.
+    internal const string TagNews = "news";
+    internal const string TagArticle = "news_article";
+    internal const string TagArticleType = "type";
+    internal const string TagArticleCondition = "condition";
+    internal const string TagArticlePriority = "priority";
+    internal const string TagArticleTitle = "title";
+    internal const string TagArticleSubtitle = "subtitle";
 
-    private const string AttNameTextPriority = "priority";
-    private const string AttNameTextCondition = "condition";
+    internal const string AttNameTextPriority = "priority";
+    internal const string AttNameTextCondition = "condition";
 
-    private const string ArticleTypeNameMatch = "match";
-    private const string ArticleTypeNameFinances = "finances";
-    private const string ArticleTypeNameStarPlayerTransfer = "star_player_transfer";
-    private const string ArticleTypeNameLeagueChampion = "league_champion";
-    private const string ArticleTypeNameCupQualification = "cup_qualification";
-    private const string ArticleTypeNameRelegation = "relegation";
-
-    /// <summary>
-    /// Enum with the states used in the XML parser functions.
-    /// Corresponds to the C enum XmlNewsStates.
-    /// </summary>
-    public enum XmlNewsStates
-    {
-        StateNews = 0,
-        StateArticle,
-        StateArticleType,
-        StateArticleCondition,
-        StateArticlePriority,
-        StateArticleTitle,
-        StateArticleSubtitle,
-        StateEnd
-    }
-
-    private static XmlNewsStates State = XmlNewsStates.StateNews;
-    private static int ArticleIdx = 0;
-    private static NewsArticle NewArticle = new NewsArticle();
-    private static NewsText NewTitle = new NewsText();
-    private static NewsText NewSubtitle = new NewsText();
+    internal const string ArticleTypeNameMatch = "match";
+    internal const string ArticleTypeNameFinances = "finances";
+    internal const string ArticleTypeNameStarPlayerTransfer = "star_player_transfer";
+    internal const string ArticleTypeNameLeagueChampion = "league_champion";
+    internal const string ArticleTypeNameCupQualification = "cup_qualification";
+    internal const string ArticleTypeNameRelegation = "relegation";
 
     /// <summary>
     /// Function reading an XML file specifying the news articles.
-    /// The variable holding the news of the current article type gets
-    /// freed and overwritten afterwards.
-    /// @param newsFile Name of the xml file (e.g. 'news_en.xml')
+    /// The loaded articles replace the previous ones.
+    /// </summary>
+    /// <param name="newsFile">Name of the news xml file (e.g. 'news_en.xml')
     /// to be read. Full path is not necessary, if the file is located in
     /// one of the support directories; neither are the prefix 'news_'
-    /// or the suffix '.xml'.
-    /// </summary>
-    /// <param name="newsFile">Name of the news xml file.</param>
+    /// or the suffix '.xml'.</param>
     public static void XmlNewsRead(string newsFile)
     {
         if (!File.Exists(newsFile))
             return;
 
-        State = XmlNewsStates.StateNews;
-
-        for (int i = 0; i < Variables.News.Length; i++)
-            Variables.News[i].Clear();
-
-        using (var reader = XmlReader.Create(newsFile))
+        XmlNews? xml;
+        using (XmlReader reader = XmlReader.Create(newsFile))
         {
-            reader.MoveToContent();
-            int depth = 0;
-
-            while (true)
+            try
             {
-                switch (reader.NodeType)
-                {
-                    case XmlNodeType.Element:
-                        if (reader.IsEmptyElement)
-                        {
-                            XmlNewsReadStartElement(reader, reader.LocalName);
-                            XmlNewsReadEndElement(reader.LocalName);
-                        }
-                        else
-                        {
-                            XmlNewsReadStartElement(reader, reader.LocalName);
-                            depth++;
-                        }
-                        break;
-
-                    case XmlNodeType.EndElement:
-                        XmlNewsReadEndElement(reader.LocalName);
-                        depth--;
-                        break;
-
-                    case XmlNodeType.Text:
-                    case XmlNodeType.CDATA:
-                    case XmlNodeType.SignificantWhitespace:
-                    case XmlNodeType.Whitespace:
-                        XmlNewsReadText(reader.Value);
-                        break;
-                }
-
-                if (!reader.Read())
-                    break;
+                xml = new XmlSerializer(typeof(XmlNews)).Deserialize(reader) as XmlNews;
+            }
+            catch (Exception ex)
+            {
+                Debug.DebugPrintMessage($"xml_news_read: error parsing file {newsFile}");
+                Misc.MiscPrintError(ex, abortProgram: true);
+                return;
             }
         }
-    }
 
-    /// <summary>
-    /// The function called by the reader when an opening tag is read.
-    /// The state variable is changed in this function and
-    /// sometimes memory allocated for the information that's going to be read.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="reader">The XML reader.</param>
-    /// <param name="elementName">Name of the opening tag.</param>
-    public static void XmlNewsReadStartElement(XmlReader reader, string elementName)
-    {
-        StartElement(elementName, attributeName => reader.GetAttribute(attributeName));
-    }
-
-    /// <summary>
-    /// The function called by the reader when an opening tag is read.
-    /// The state variable is changed in this function and
-    /// sometimes memory allocated for the information that's going to be read.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="elementName">Name of the opening tag.</param>
-    /// <param name="attributeNames">The attributes of the opening tag.</param>
-    public static void XmlNewsReadStartElement(string elementName, IDictionary<string, string> attributeNames)
-    {
-        StartElement(elementName, attributeName => GetAttribute(attributeNames, attributeName));
-    }
-
-    /// <summary>
-    /// Start element handler of the news XML parser, dispatching
-    /// on the name of the opening tag and updating the parser state
-    /// accordingly. Attributes are fetched via the given function.
-    /// </summary>
-    /// <param name="elementName">Name of the opening tag.</param>
-    /// <param name="getAttribute">Function to get the value of an attribute by its name.</param>
-    private static void StartElement(string elementName, Func<string, string> getAttribute)
-    {
-        switch (elementName)
+        if (xml is not { })
         {
-            case TagNews:
-                State = XmlNewsStates.StateNews;
-                break;
-            case TagArticle:
-                State = XmlNewsStates.StateArticle;
-                NewArticle = new NewsArticle
-                {
-                    Condition = "0",
-                    Priority = 1,
-                    Id = Bygfoot.NewsArticleIdNew()
-                };
-                NewArticle.Titles = new List<NewsText>();
-                NewArticle.Subtitles = new List<NewsText>();
-                break;
-            case TagArticleType:
-                State = XmlNewsStates.StateArticleType;
-                break;
-            case TagArticleCondition:
-                State = XmlNewsStates.StateArticleCondition;
-                break;
-            case TagArticlePriority:
-                State = XmlNewsStates.StateArticlePriority;
-                break;
-            case TagArticleTitle:
-                State = XmlNewsStates.StateArticleTitle;
-                NewTitle = new NewsText
-                {
-                    Id = Bygfoot.NewsTitleIdNew(),
-                    Priority = 1,
-                    Condition = "1"
-                };
-                string titlePriority = getAttribute(AttNameTextPriority);
-                if (titlePriority != null && int.TryParse(titlePriority, out int titlePriorityValue))
-                    NewTitle.Priority = titlePriorityValue;
-                string titleCondition = getAttribute(AttNameTextCondition);
-                if (titleCondition != null)
-                    NewTitle.Condition = titleCondition;
-                break;
-            case TagArticleSubtitle:
-                State = XmlNewsStates.StateArticleSubtitle;
-                NewSubtitle = new NewsText
-                {
-                    Id = Bygfoot.NewsSubtitleIdNew(),
-                    Priority = 1,
-                    Condition = "1"
-                };
-                string subtitlePriority = getAttribute(AttNameTextPriority);
-                if (subtitlePriority != null && int.TryParse(subtitlePriority, out int subtitlePriorityValue))
-                    NewSubtitle.Priority = subtitlePriorityValue;
-                string subtitleCondition = getAttribute(AttNameTextCondition);
-                if (subtitleCondition != null)
-                    NewSubtitle.Condition = subtitleCondition;
-                break;
-            default:
-                Debug.DebugPrintMessage($"xml_news_read_start_element: unknown tag: {elementName}; I'm in state {State}");
-                break;
+            Debug.DebugPrintMessage($"xml_news_read: error parsing file {newsFile}");
+            Misc.MiscPrintError(new InvalidOperationException("news root element missing"), abortProgram: true);
+            return;
         }
-    }
 
-    /// <summary>
-    /// Get the value of an attribute from a dictionary of attributes.
-    /// </summary>
-    /// <param name="attributeNames">The attributes.</param>
-    /// <param name="attributeName">The name of the attribute.</param>
-    /// <returns>The value of the attribute, or null if it is not set.</returns>
-    private static string GetAttribute(IDictionary<string, string> attributeNames, string attributeName)
-    {
-        return attributeNames.TryGetValue(attributeName, out string value) ? value : null;
-    }
-
-    /// <summary>
-    /// The function called by the reader when a closing tag is read.
-    /// The state variable is changed in this function.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="elementName">Name of the closing tag.</param>
-    public static void XmlNewsReadEndElement(string elementName)
-    {
-        switch (elementName)
-        {
-            case TagArticle:
-                State = XmlNewsStates.StateNews;
-                Variables.News[ArticleIdx].Add(NewArticle);
-                break;
-            case TagArticleType:
-            case TagArticleCondition:
-            case TagArticlePriority:
-            case TagArticleTitle:
-            case TagArticleSubtitle:
-                State = XmlNewsStates.StateArticle;
-                break;
-            case TagNews:
-                break;
-            default:
-                Debug.DebugPrintMessage($"xml_news_read_end_element: unknown tag: {elementName}; I'm in state {State}");
-                break;
-        }
-    }
-
-    /// <summary>
-    /// The function called by the reader when the text between tags is read.
-    /// This function is responsible for filling in the news article texts
-    /// when a file gets loaded.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="text">The text between the tags.</param>
-    public static void XmlNewsReadText(string text)
-    {
-        float floatValue = 0;
-        if (!float.TryParse(text, out floatValue))
-            floatValue = 0;
-        int intValue = (int)floatValue;
-
-        switch (State)
-        {
-            case XmlNewsStates.StateArticleType:
-                ArticleIdx = XmlNewsArticleTypeToInt(text);
-                break;
-            case XmlNewsStates.StateArticleCondition:
-                NewArticle.Condition = text;
-                break;
-            case XmlNewsStates.StateArticlePriority:
-                NewArticle.Priority = intValue;
-                break;
-            case XmlNewsStates.StateArticleTitle:
-                NewTitle.Text = text;
-                NewArticle.Titles.Add(NewTitle);
-                break;
-            case XmlNewsStates.StateArticleSubtitle:
-                NewSubtitle.Text = text;
-                NewArticle.Subtitles.Add(NewSubtitle);
-                break;
-        }
+        Variables.News = xml.ToArticles();
     }
 
     /// <summary>
     /// Return the appropriate enum integer going with the type string.
     /// </summary>
     /// <param name="typeString">The type string.</param>
-    /// <returns>The integer value of the news article type.</returns>
+    /// <returns>The integer value of the news article type, or -1 if the
+    /// type name is unknown.</returns>
     public static int XmlNewsArticleTypeToInt(string typeString)
     {
         int returnValue = -1;
@@ -309,4 +105,131 @@ public static class NewsXml
 
         return returnValue;
     }
+}
+
+/// <summary>
+/// XmlSerializer root type for news files (&lt;news&gt;).
+/// </summary>
+[XmlRoot(NewsXml.TagNews)]
+public sealed class XmlNews
+{
+    [XmlElement(NewsXml.TagArticle)]
+    public List<XmlNewsArticle> Articles { get; set; } = new();
+
+    /// <summary>
+    /// Maps this deserialized proxy onto a new array of news article lists
+    /// (indexed by article type), replicating the value resolution of the
+    /// old C parser callbacks: the ids are assigned from the global
+    /// counters in tag order, and the priority/condition defaults are kept.
+    /// </summary>
+    public List<NewsArticle>[] ToArticles()
+    {
+        List<NewsArticle>[] articles = new List<NewsArticle>[(int)NewsArticleType.End];
+        for (int i = 0; i < articles.Length; i++)
+            articles[i] = new List<NewsArticle>();
+
+        foreach (XmlNewsArticle xmlArticle in Articles)
+        {
+            int type = NewsXml.XmlNewsArticleTypeToInt(xmlArticle.Type ?? string.Empty);
+
+            NewsArticle article = new()
+            {
+                Condition = string.IsNullOrEmpty(xmlArticle.Condition) ? "0" : xmlArticle.Condition,
+                Priority = ParseElementPriority(xmlArticle.Priority),
+                Id = Bygfoot.NewsArticleIdNew(),
+                Titles = new List<NewsText>(),
+                Subtitles = new List<NewsText>()
+            };
+
+            foreach (XmlNewsText xmlTitle in xmlArticle.Titles)
+                article.Titles.Add(ToNewsText(xmlTitle, Bygfoot.NewsTitleIdNew()));
+
+            foreach (XmlNewsText xmlSubtitle in xmlArticle.Subtitles)
+                article.Subtitles.Add(ToNewsText(xmlSubtitle, Bygfoot.NewsSubtitleIdNew()));
+
+            articles[type].Add(article);
+        }
+
+        return articles;
+    }
+
+    /// <summary>
+    /// Parses the text of a &lt;priority&gt; element. An absent or empty
+    /// element (no text node, like the C parser which only fires on text)
+    /// keeps the default of 1; a present value is parsed, with an
+    /// unparsable value falling back to 0.
+    /// </summary>
+    private static int ParseElementPriority(string? priority)
+    {
+        if (string.IsNullOrEmpty(priority))
+            return 1;
+
+        float floatValue = 0;
+        if (!float.TryParse(priority, NumberStyles.Float, CultureInfo.InvariantCulture, out floatValue))
+            floatValue = 0;
+
+        return (int)floatValue;
+    }
+
+    /// <summary>
+    /// Maps an XmlNewsText proxy (a &lt;title&gt; or &lt;subtitle&gt;
+    /// element) onto the domain NewsText. The priority attribute only
+    /// overrides the default when it parses as an integer, and the
+    /// condition attribute defaults to "1" (the C parser semantics).
+    /// </summary>
+    private static NewsText ToNewsText(XmlNewsText xmlText, int id)
+    {
+        int priority = 1;
+        if (xmlText.Priority != null && int.TryParse(xmlText.Priority, out int priorityValue))
+            priority = priorityValue;
+
+        return new NewsText
+        {
+            Text = xmlText.Text,
+            Priority = priority,
+            Condition = xmlText.Condition ?? "1",
+            Id = id
+        };
+    }
+}
+
+/// <summary>
+/// XmlSerializer type for a &lt;news_article&gt; element.
+/// </summary>
+public sealed class XmlNewsArticle
+{
+    /// <summary>Text of the type element ("match", "finances", ...).</summary>
+    [XmlElement(NewsXml.TagArticleType)]
+    public string? Type { get; set; }
+
+    /// <summary>Text of the condition element.</summary>
+    [XmlElement(NewsXml.TagArticleCondition)]
+    public string? Condition { get; set; }
+
+    /// <summary>Text of the priority element.</summary>
+    [XmlElement(NewsXml.TagArticlePriority)]
+    public string? Priority { get; set; }
+
+    [XmlElement(NewsXml.TagArticleTitle)]
+    public List<XmlNewsText> Titles { get; set; } = new();
+
+    [XmlElement(NewsXml.TagArticleSubtitle)]
+    public List<XmlNewsText> Subtitles { get; set; } = new();
+}
+
+/// <summary>
+/// XmlSerializer type for a &lt;title&gt;/&lt;subtitle&gt; element: the
+/// element text is the news text, while the priority and condition
+/// attributes control when it gets considered.
+/// </summary>
+public sealed class XmlNewsText
+{
+    [XmlText]
+    public string Text { get; set; } = string.Empty;
+
+    [XmlAttribute(NewsXml.AttNameTextPriority)]
+    public string? Priority { get; set; }
+
+    [XmlAttribute(NewsXml.AttNameTextCondition)]
+    public string? Condition { get; set; }
 }
