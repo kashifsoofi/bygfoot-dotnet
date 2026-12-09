@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Xml;
+using System.Xml.Serialization;
 
 namespace Bygfoot.Cli;
 
@@ -7,45 +9,33 @@ namespace Bygfoot.Cli;
 /// Corresponds to the C module src/xml_country.h and src/xml_country.c
 /// (xml_country_read, xml_country_read_start_element, xml_country_read_end_element
 /// and xml_country_read_text).
+///
+/// The C markup-parser callbacks and the STATE_* state enum are replaced by
+/// XmlSerializer: the file is deserialized into the XmlCountry proxy type
+/// below, and its league/cup file references are read through the league and
+/// cup loaders. This mirrors the C xml_country_read_text behaviour, where the
+/// &lt;league&gt;/&lt;cup&gt; element text is the name of the file to read
+/// and the scalar fields keep the same defaults (an unparsable rating falls
+/// back to 0, and a missing sid falls back to "NONAME").
 /// </summary>
 public static class CountryXml
 {
-    private const string TagCountry = "country";
-    private const string TagDefName = "name";
-    private const string TagRating = "rating";
-    private const string TagDefSymbol = "symbol";
-    private const string TagDefSid = "sid";
-    private const string TagSupernational = "supernational";
-    private const string TagLeagues = "leagues";
-    private const string TagLeague = "league";
-    private const string TagCups = "cups";
-    private const string TagCup = "cup";
-
-    public enum XmlCountryStates
-    {
-        StateCountry = 0,
-        StateName,
-        StateRating,
-        StateSymbol,
-        StateSid,
-        StateSupernational,
-        StateLeagues,
-        StateLeague,
-        StateCups,
-        StateCup,
-        StateEnd
-    }
-
-    private static XmlCountryStates State = XmlCountryStates.StateCountry;
-    private static Country Cntry = new Country();
+    // Element names of the country files. Internal (not private) because the
+    // XmlCountry proxy type below, which is top-level, references them in its
+    // [Xml...] attributes.
+    internal const string TagCountry = "country";
+    internal const string TagDefName = "name";
+    internal const string TagRating = "rating";
+    internal const string TagDefSymbol = "symbol";
+    internal const string TagDefSid = "sid";
+    internal const string TagSupernational = "supernational";
+    internal const string TagLeagues = "leagues";
+    internal const string TagLeague = "league";
+    internal const string TagCups = "cups";
+    internal const string TagCup = "cup";
 
     /// <summary>
     /// Function reading an XML file specifying a country.
-    /// @param countryName name of the xml file (e.g. 'country_england.xml')
-    /// to be read. Full path is not necessary, if the file is located in
-    /// one of the support directories; neither are the prefix 'country_'
-    /// or the suffix '.xml'.
-    /// @param cntry The country variable to write.
     /// </summary>
     /// <param name="countryName">Name of the country xml file.</param>
     /// <param name="cntry">The country to read the league and cup files for.</param>
@@ -67,208 +57,93 @@ public static class CountryXml
         cntry.Cups.Clear();
         cntry.AllCups.Clear();
 
-        State = XmlCountryStates.StateCountry;
-        Cntry = cntry;
-
-        using (var reader = XmlReader.Create(fileName))
+        XmlCountry? xml;
+        using (XmlReader reader = XmlReader.Create(fileName))
         {
-            reader.MoveToContent();
-            int depth = 0;
-
-            while (true)
+            try
             {
-                switch (reader.NodeType)
-                {
-                    case XmlNodeType.Element:
-                        if (reader.IsEmptyElement)
-                        {
-                            XmlCountryReadStartElement(reader, reader.LocalName);
-                            XmlCountryReadEndElement(reader.LocalName);
-                        }
-                        else
-                        {
-                            XmlCountryReadStartElement(reader, reader.LocalName);
-                            depth++;
-                        }
-                        break;
-
-                    case XmlNodeType.EndElement:
-                        XmlCountryReadEndElement(reader.LocalName);
-                        depth--;
-                        break;
-
-                    case XmlNodeType.Text:
-                    case XmlNodeType.CDATA:
-                    case XmlNodeType.SignificantWhitespace:
-                    case XmlNodeType.Whitespace:
-                        XmlCountryReadText(reader.Value, Cntry);
-                        break;
-                }
-
-                if (!reader.Read())
-                    break;
+                xml = new XmlSerializer(typeof(XmlCountry)).Deserialize(reader) as XmlCountry;
+            }
+            catch (Exception ex)
+            {
+                Debug.DebugPrintMessage($"xml_country_read: error parsing file {fileName}");
+                Misc.MiscPrintError(ex, abortProgram: true);
+                return;
             }
         }
 
-        for (int i = 0; i < Cntry.Leagues.Count; i++)
-            if (Cntry.Leagues[i].Layer == -1)
-                Cntry.Leagues[i].Layer = i + 1;
-    }
-
-    /// <summary>
-    /// The function called by the reader when an opening tag is read.
-    /// The state variable is changed in this function and
-    /// sometimes memory allocated for the information that's going to be read.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="reader">The XML reader.</param>
-    /// <param name="elementName">Name of the opening tag.</param>
-    public static void XmlCountryReadStartElement(XmlReader reader, string elementName)
-    {
-        StartElement(elementName, attributeName => reader.GetAttribute(attributeName));
-    }
-
-    /// <summary>
-    /// The function called by the reader when an opening tag is read.
-    /// The state variable is changed in this function and
-    /// sometimes memory allocated for the information that's going to be read.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="elementName">Name of the opening tag.</param>
-    /// <param name="attributeNames">The attributes of the opening tag.</param>
-    public static void XmlCountryReadStartElement(string elementName, IDictionary<string, string> attributeNames)
-    {
-        StartElement(elementName, attributeName => GetAttribute(attributeNames, attributeName));
-    }
-
-    /// <summary>
-    /// Start element handler of the country XML parser, dispatching
-    /// on the name of the opening tag and updating the parser state
-    /// accordingly. Attributes are fetched via the given function.
-    /// </summary>
-    /// <param name="elementName">Name of the opening tag.</param>
-    /// <param name="getAttribute">Function to get the value of an attribute by its name.</param>
-    private static void StartElement(string elementName, Func<string, string> getAttribute)
-    {
-        switch (elementName)
+        if (xml is not { })
         {
-            case TagCountry:
-                State = XmlCountryStates.StateCountry;
-                break;
-            case TagDefName:
-                State = XmlCountryStates.StateName;
-                break;
-            case TagRating:
-                State = XmlCountryStates.StateRating;
-                break;
-            case TagDefSymbol:
-                State = XmlCountryStates.StateSymbol;
-                break;
-            case TagDefSid:
-                State = XmlCountryStates.StateSid;
-                break;
-            case TagSupernational:
-                State = XmlCountryStates.StateSupernational;
-                break;
-            case TagLeagues:
-                State = XmlCountryStates.StateLeagues;
-                break;
-            case TagLeague:
-                State = XmlCountryStates.StateLeague;
-                break;
-            case TagCups:
-                State = XmlCountryStates.StateCups;
-                break;
-            case TagCup:
-                State = XmlCountryStates.StateCup;
-                break;
-            default:
-                Debug.DebugPrintMessage($"xml_country_read_start_element: unknown tag: {elementName}; I'm in state {State}");
-                break;
+            Debug.DebugPrintMessage($"xml_country_read: error parsing file {fileName}");
+            Misc.MiscPrintError(new InvalidOperationException("country root element missing"), abortProgram: true);
+            return;
         }
+
+        xml.FillCountry(cntry);
+
+        for (int i = 0; i < cntry.Leagues.Count; i++)
+            if (cntry.Leagues[i].Layer == -1)
+                cntry.Leagues[i].Layer = i + 1;
     }
+}
+
+/// <summary>
+/// XmlSerializer root type for country files (&lt;country&gt;): the scalar
+/// fields are copied onto the domain country, and the &lt;leagues&gt; and
+/// &lt;cups&gt; children hold the file names read through the league and cup
+/// loaders.
+/// </summary>
+[XmlRoot(CountryXml.TagCountry)]
+public sealed class XmlCountry
+{
+    /// <summary>Text of the name element.</summary>
+    [XmlElement(CountryXml.TagDefName)]
+    public string? Name { get; set; }
+
+    /// <summary>Text of the rating element, parsed as an integer.</summary>
+    [XmlElement(CountryXml.TagRating)]
+    public string? Rating { get; set; }
+
+    /// <summary>Text of the symbol element.</summary>
+    [XmlElement(CountryXml.TagDefSymbol)]
+    public string? Symbol { get; set; }
+
+    /// <summary>Text of the sid element.</summary>
+    [XmlElement(CountryXml.TagDefSid)]
+    public string? Sid { get; set; }
+
+    /// <summary>Text of the supernational element (kept for parity with the
+    /// C parser, which ignores it).</summary>
+    [XmlElement(CountryXml.TagSupernational)]
+    public string? Supernational { get; set; }
+
+    /// <summary>The league file names declared by the &lt;leagues&gt; element.</summary>
+    [XmlArray(CountryXml.TagLeagues), XmlArrayItem(CountryXml.TagLeague)]
+    public List<string> Leagues { get; set; } = new();
+
+    /// <summary>The cup file names declared by the &lt;cups&gt; element.</summary>
+    [XmlArray(CountryXml.TagCups), XmlArrayItem(CountryXml.TagCup)]
+    public List<string> Cups { get; set; } = new();
 
     /// <summary>
-    /// Get the value of an attribute from a dictionary of attributes.
+    /// Maps this deserialized proxy onto the given country, replicating the
+    /// value resolution of the old C parser callbacks: the scalar fields are
+    /// copied (an unparsable rating falls back to 0, a missing sid to
+    /// "NONAME"), and the league/cup file references are read through the
+    /// league and cup loaders, in file order.
     /// </summary>
-    /// <param name="attributeNames">The attributes.</param>
-    /// <param name="attributeName">The name of the attribute.</param>
-    /// <returns>The value of the attribute, or null if it is not set.</returns>
-    private static string GetAttribute(IDictionary<string, string> attributeNames, string attributeName)
+    public void FillCountry(Country cntry)
     {
-        return attributeNames.TryGetValue(attributeName, out string value) ? value : null;
-    }
+        cntry.Name = Name ?? string.Empty;
+        cntry.Symbol = Symbol ?? string.Empty;
+        cntry.SId = Sid ?? "NONAME";
+        if (float.TryParse(Rating, NumberStyles.Float, CultureInfo.InvariantCulture, out float ratingValue))
+            cntry.Rating = (int)ratingValue;
 
-    /// <summary>
-    /// The function called by the reader when a closing tag is read.
-    /// The state variable is changed in this function.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="elementName">Name of the closing tag.</param>
-    public static void XmlCountryReadEndElement(string elementName)
-    {
-        switch (elementName)
-        {
-            case TagDefName:
-            case TagRating:
-            case TagDefSymbol:
-            case TagDefSid:
-            case TagSupernational:
-            case TagLeagues:
-            case TagCups:
-                State = XmlCountryStates.StateCountry;
-                break;
-            case TagLeague:
-                State = XmlCountryStates.StateLeagues;
-                break;
-            case TagCup:
-                State = XmlCountryStates.StateCups;
-                break;
-            case TagCountry:
-                break;
-            default:
-                Debug.DebugPrintMessage($"xml_country_read_end_element: unknown tag: {elementName}; I'm in state {State}");
-                break;
-        }
-    }
+        foreach (string league in Leagues)
+            LeagueXml.XmlLeagueRead(league, cntry.Leagues);
 
-    /// <summary>
-    /// The function called by the reader when the text between tags is read.
-    /// This function is responsible for filling in the variables (e.g. team names)
-    /// when a file gets loaded.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="text">The text between the tags.</param>
-    /// <param name="cntry">The country to read the league and cup files for.</param>
-    public static void XmlCountryReadText(string text, Country cntry)
-    {
-        float floatValue = 0;
-        if (!float.TryParse(text, out floatValue))
-            floatValue = 0;
-        int intValue = (int)floatValue;
-
-        switch (State)
-        {
-            case XmlCountryStates.StateName:
-                cntry.Name = text;
-                break;
-            case XmlCountryStates.StateRating:
-                cntry.Rating = intValue;
-                break;
-            case XmlCountryStates.StateSymbol:
-                cntry.Symbol = text;
-                break;
-            case XmlCountryStates.StateSid:
-                cntry.SId = text;
-                break;
-            case XmlCountryStates.StateSupernational:
-                break;
-            case XmlCountryStates.StateLeague:
-                LeagueXml.XmlLeagueRead(text, cntry.Leagues);
-                break;
-            case XmlCountryStates.StateCup:
-                CupXml.XmlCupRead(text, cntry.Cups);
-                break;
-        }
+        foreach (string cup in Cups)
+            CupXml.XmlCupRead(cup, cntry.Cups);
     }
 }

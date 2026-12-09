@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Xml;
+using System.Xml.Serialization;
 
 namespace Bygfoot.Cli;
 
@@ -7,132 +9,72 @@ namespace Bygfoot.Cli;
 /// Corresponds to the C module src/xml_cup.h and src/xml_cup.c
 /// (xml_cup_read, xml_cup_read_start_element, xml_cup_read_end_element
 /// and xml_cup_read_text).
+///
+/// The C markup-parser callbacks and the STATE_* state enum are replaced by
+/// XmlSerializer: the file is deserialized into the Xml* proxy types below,
+/// and the values are mapped onto the domain objects (Cup, CupRound,
+/// CupChooseTeam, WeekBreak, CupRoundWait) with the same leniency as the
+/// C parser (an unparsable number falls back to the documented default
+/// instead of throwing).
 /// </summary>
 public static class CupXml
 {
-    private const string TagCup = "cup";
-    private const string TagGroup = "group";
-    private const string TagLastWeek = "last_week";
-    private const string TagAddWeek = "add_week";
-    private const string TagTalentDiff = "talent_diff";
-    private const string TagCupRounds = "cup_rounds";
-    private const string TagCupRound = "cup_round";
-    private const string TagCupRoundName = "round_name";
-    private const string TagCupRoundNewTeams = "new_teams";
-    private const string TagCupRoundByes = "byes";
-    private const string TagCupRoundHomeAway = "home_away";
-    private const string TagCupRoundReplay = "replay";
-    private const string TagCupRoundNeutral = "neutral";
-    private const string TagCupRoundDelay = "delay";
-    private const string TagCupRoundRandomiseTeams = "randomise_teams";
-    private const string TagCupRoundNumberOfGroups = "number_of_groups";
-    private const string TagCupRoundNumberOfAdvance = "number_of_advance";
-    private const string TagCupRoundNumberOfBestAdvance = "number_of_best_advance";
-    private const string TagCupRoundRoundRobins = "round_robins";
-    private const string TagCupRoundBreak = "break";
-    private const string TagCupRoundWait = "wait_for_cup";
-    private const string TagCupRoundTwoMatchWeekStart = "two_match_week_start";
-    private const string TagCupRoundTwoMatchWeekEnd = "two_match_week_end";
-    private const string TagCupRoundTwoMatchWeek = "two_match_week";
-    private const string TagChooseTeams = "choose_teams";
-    private const string TagChooseTeam = "choose_team";
-    private const string TagChooseTeamSid = "choose_team_sid";
-    private const string TagChooseTeamNumberOfTeams = "number_of_teams";
-    private const string TagChooseTeamStartIdx = "start_idx";
-    private const string TagChooseTeamEndIdx = "end_idx";
-    private const string TagChooseTeamRandomly = "randomly";
-    private const string TagChooseTeamGenerate = "generate";
-    private const string TagChooseTeamSkipGroupCheck = "skip_group_check";
-    private const string TagChooseTeamFromTable = "from_table";
-    private const string TagChooseTeamPreload = "preload";
-    private const string TagDefName = "name";
-    private const string TagDefShortName = "short_name";
-    private const string TagDefSymbol = "symbol";
-    private const string TagDefSid = "sid";
-    private const string TagDefProperty = "property";
-    private const string TagDefWeekGap = "week_gap";
-    private const string TagDefWeekBreak = "break_in";
-    private const string TagDefSkipWeeksWith = "skip_weeks_with";
-    private const string TagSkipWeeksWith = "skip_weeks_with";
-    private const string TagDefYellowRed = "yellow_red";
-    private const string TagWeekGap = "week_gap";
-    private const string TagYellowRed = "yellow_red";
-    private const string TagProperty = "property";
+    // Element and attribute names of the cup files. Internal (not private)
+    // because the Xml* proxy types below, which are top-level, reference
+    // them in their [Xml...] attributes.
+    internal const string TagCup = "cup";
+    internal const string TagGroup = "group";
+    internal const string TagLastWeek = "last_week";
+    internal const string TagAddWeek = "add_week";
+    internal const string TagTalentDiff = "talent_diff";
+    internal const string TagCupRounds = "cup_rounds";
+    internal const string TagCupRound = "cup_round";
+    internal const string TagCupRoundName = "round_name";
+    internal const string TagCupRoundNewTeams = "new_teams";
+    internal const string TagCupRoundByes = "byes";
+    internal const string TagCupRoundHomeAway = "home_away";
+    internal const string TagCupRoundReplay = "replay";
+    internal const string TagCupRoundNeutral = "neutral";
+    internal const string TagCupRoundDelay = "delay";
+    internal const string TagCupRoundRandomiseTeams = "randomise_teams";
+    internal const string TagCupRoundNumberOfGroups = "number_of_groups";
+    internal const string TagCupRoundNumberOfAdvance = "number_of_advance";
+    internal const string TagCupRoundNumberOfBestAdvance = "number_of_best_advance";
+    internal const string TagCupRoundRoundRobins = "round_robins";
+    internal const string TagCupRoundBreak = "break";
+    internal const string TagCupRoundWait = "wait_for_cup";
+    internal const string TagCupRoundTwoMatchWeekStart = "two_match_week_start";
+    internal const string TagCupRoundTwoMatchWeekEnd = "two_match_week_end";
+    internal const string TagCupRoundTwoMatchWeek = "two_match_week";
+    internal const string TagChooseTeams = "choose_teams";
+    internal const string TagChooseTeam = "choose_team";
+    internal const string TagChooseTeamSid = "choose_team_sid";
+    internal const string TagChooseTeamNumberOfTeams = "number_of_teams";
+    internal const string TagChooseTeamStartIdx = "start_idx";
+    internal const string TagChooseTeamEndIdx = "end_idx";
+    internal const string TagChooseTeamRandomly = "randomly";
+    internal const string TagChooseTeamGenerate = "generate";
+    internal const string TagChooseTeamSkipGroupCheck = "skip_group_check";
+    internal const string TagChooseTeamFromTable = "from_table";
+    internal const string TagChooseTeamPreload = "preload";
+    internal const string TagDefName = "name";
+    internal const string TagDefShortName = "short_name";
+    internal const string TagDefSymbol = "symbol";
+    internal const string TagDefSid = "sid";
+    internal const string TagDefProperty = "property";
+    internal const string TagDefWeekGap = "week_gap";
+    internal const string TagDefWeekBreak = "break_in";
+    internal const string TagDefSkipWeeksWith = "skip_weeks_with";
+    internal const string TagDefYellowRed = "yellow_red";
 
-    private const string AttNameCupRoundWaitRound = "round";
-    private const string AttNameWeekBreakLength = "length";
+    internal const string AttNameCupRoundWaitRound = "round";
+    internal const string AttNameWeekBreakLength = "length";
 
     private const float MaxTalentDiffDivisor = 10000f;
 
     /// <summary>
-    /// Enum with the states used in the XML parser functions.
-    /// Corresponds to the C enum XmlCupStates.
-    /// </summary>
-    public enum XmlCupStates
-    {
-        StateCup = 0,
-        StateName,
-        StateShortName,
-        StateSymbol,
-        StateSid,
-        StateGroup,
-        StateProperty,
-        StateLastWeek,
-        StateAddWeek,
-        StateWeekGap,
-        StateWeekBreak,
-        StateSkipWeeksWith,
-        StateYellowRed,
-        StateTalentDiff,
-        StateCupRounds,
-        StateCupRound,
-        StateCupRoundName,
-        StateCupRoundNewTeams,
-        StateCupRoundByes,
-        StateCupRoundHomeAway,
-        StateCupRoundReplay,
-        StateCupRoundNeutral,
-        StateCupRoundDelay,
-        StateCupRoundRandomiseTeams,
-        StateCupRoundNumberOfGroups,
-        StateCupRoundNumberOfAdvance,
-        StateCupRoundNumberOfBestAdvance,
-        StateCupRoundRoundRobins,
-        StateCupRoundBreak,
-        StateCupRoundWait,
-        StateCupRoundTwoMatchWeekStart,
-        StateCupRoundTwoMatchWeekEnd,
-        StateCupRoundTwoMatchWeek,
-        StateChooseTeams,
-        StateChooseTeam,
-        StateChooseTeamSid,
-        StateChooseTeamNumberOfTeams,
-        StateChooseTeamStartIdx,
-        StateChooseTeamEndIdx,
-        StateChooseTeamRandomly,
-        StateChooseTeamGenerate,
-        StateChooseTeamSkipGroupCheck,
-        StateChooseTeamFromTable,
-        StateChooseTeamPreload,
-        StateEnd
-    }
-
-    private static XmlCupStates State = XmlCupStates.StateCup;
-    private static Cup NewCup = Cup.New(false);
-    private static CupRound NewRound = Cup.CupRoundNew();
-    private static CupChooseTeam NewChooseTeam = Cup.CupChooseTeamNew();
-    private static WeekBreak NewWeekBreak = new WeekBreak();
-    private static CupRoundWait NewWait = new CupRoundWait();
-
-    /// <summary>
     /// Function reading an XML file specifying a cup.
-    /// A new cup struct is filled in and appended to the
-    /// IList of cups.
-    /// @param cupName name of the xml file ( e.g. 'cup_england_fa.xml')
-    /// to be read. Full path is not necessary, if the file is located in
-    /// one of the support directories; neither are the prefix 'cup_'
-    /// or the suffix '.xml'.
-    /// @param cups The list we append the new cup to.
+    /// A new cup is filled in and appended to the given list.
     /// </summary>
     /// <param name="cupName">Name of the cup xml file.</param>
     /// <param name="cups">The list to append the new cup to.</param>
@@ -144,563 +86,450 @@ public static class CupXml
         if (string.IsNullOrEmpty(fileName))
             return;
 
-        State = XmlCupStates.StateCup;
-        // C: new_cup = cup_new(FALSE) and friends apply the defaults.
-        NewCup = Cup.New(false);
-        NewRound = Cup.CupRoundNew();
-        NewChooseTeam = Cup.CupChooseTeamNew();
-        NewWeekBreak = new WeekBreak();
-        NewWait = new CupRoundWait();
-
-        using (var reader = XmlReader.Create(fileName))
+        XmlCup? xml;
+        using (XmlReader reader = XmlReader.Create(fileName))
         {
-            reader.MoveToContent();
-            int depth = 0;
-
-            while (true)
+            try
             {
-                switch (reader.NodeType)
-                {
-                    case XmlNodeType.Element:
-                        if (reader.IsEmptyElement)
-                        {
-                            XmlCupReadStartElement(reader, reader.LocalName);
-                            XmlCupReadEndElement(reader.LocalName);
-                        }
-                        else
-                        {
-                            XmlCupReadStartElement(reader, reader.LocalName);
-                            depth++;
-                        }
-                        break;
-
-                    case XmlNodeType.EndElement:
-                        XmlCupReadEndElement(reader.LocalName);
-                        depth--;
-                        break;
-
-                    case XmlNodeType.Text:
-                    case XmlNodeType.CDATA:
-                    case XmlNodeType.SignificantWhitespace:
-                    case XmlNodeType.Whitespace:
-                        XmlCupReadText(reader.Value);
-                        break;
-                }
-
-                if (!reader.Read())
-                    break;
+                xml = new XmlSerializer(typeof(XmlCup)).Deserialize(reader) as XmlCup;
+            }
+            catch (Exception ex)
+            {
+                Debug.DebugPrintMessage($"xml_cup_read: error parsing file {fileName}");
+                Misc.MiscPrintError(ex, abortProgram: true);
+                return;
             }
         }
 
-        NewCup.Id = Bygfoot.CupIdNew();
+        if (xml is not { })
+        {
+            Debug.DebugPrintMessage($"xml_cup_read: error parsing file {fileName}");
+            Misc.MiscPrintError(new InvalidOperationException("cup root element missing"), abortProgram: true);
+            return;
+        }
 
-        cups.Add(NewCup);
+        Cup cup = xml.ToCup();
+        cup.Id = Bygfoot.CupIdNew();
+        cups.Add(cup);
     }
 
     /// <summary>
     /// Function reading a cup from an XML node.
-    /// A new cup struct is filled in and returned.
-    /// @param node The XML node of the cup to be read.
+    /// A new cup is filled in and returned.
     /// </summary>
     /// <param name="node">The cup XML node.</param>
     /// <returns>The cup we read.</returns>
     public static Cup XmlCupReadFromNode(XmlNode node)
     {
-        State = XmlCupStates.StateCup;
-        NewCup = Cup.New(false);
-        NewRound = Cup.CupRoundNew();
-        NewChooseTeam = Cup.CupChooseTeamNew();
-        NewWeekBreak = new WeekBreak();
-        NewWait = new CupRoundWait();
-
-        ProcessCupElement(node);
-
-        NewCup.Id = Bygfoot.CupIdNew();
-
-        return NewCup;
-    }
-
-    /// <summary>
-    /// The function called by the reader when an opening tag is read.
-    /// The state variable is changed in this function and
-    /// sometimes memory allocated for the information that's going to be read.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="reader">The XML reader.</param>
-    /// <param name="elementName">Name of the opening tag.</param>
-    public static void XmlCupReadStartElement(XmlReader reader, string elementName)
-    {
-        StartElement(elementName, attributeName => reader.GetAttribute(attributeName));
-    }
-
-    /// <summary>
-    /// The function called by the reader when an opening tag is read.
-    /// The state variable is changed in this function and
-    /// sometimes memory allocated for the information that's going to be read.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="elementName">Name of the opening tag.</param>
-    /// <param name="attributeNames">The attributes of the opening tag.</param>
-    public static void XmlCupReadStartElement(string elementName, IDictionary<string, string> attributeNames)
-    {
-        StartElement(elementName, attributeName => GetAttribute(attributeNames, attributeName));
-    }
-
-    /// <summary>
-    /// Start element handler of the cup XML parser, dispatching
-    /// on the name of the opening tag and updating the parser state
-    /// accordingly. Attributes are fetched via the given function.
-    /// </summary>
-    /// <param name="elementName">Name of the opening tag.</param>
-    /// <param name="getAttribute">Function to get the value of an attribute by its name.</param>
-    private static void StartElement(string elementName, Func<string, string> getAttribute)
-    {
-        switch (elementName)
+        XmlCup? xml;
+        using (XmlReader reader = XmlReader.Create(node.OuterXml))
         {
-            case TagCup:
-                // C: new_cup = cup_new(FALSE) applies the defaults.
-                NewCup = Cup.New(false);
-                State = XmlCupStates.StateCup;
-                break;
-            case TagGroup:
-                State = XmlCupStates.StateGroup;
-                break;
-            case TagLastWeek:
-                State = XmlCupStates.StateLastWeek;
-                break;
-            case TagAddWeek:
-                State = XmlCupStates.StateAddWeek;
-                break;
-            case TagTalentDiff:
-                State = XmlCupStates.StateTalentDiff;
-                break;
-            case TagCupRounds:
-                State = XmlCupStates.StateCupRounds;
-                break;
-            case TagCupRound:
-                State = XmlCupStates.StateCupRound;
-                NewRound = Cup.CupRoundNew();
-                break;
-            case TagCupRoundName:
-                State = XmlCupStates.StateCupRoundName;
-                break;
-            case TagCupRoundNewTeams:
-                State = XmlCupStates.StateCupRoundNewTeams;
-                break;
-            case TagCupRoundByes:
-                State = XmlCupStates.StateCupRoundByes;
-                break;
-            case TagCupRoundHomeAway:
-                State = XmlCupStates.StateCupRoundHomeAway;
-                break;
-            case TagCupRoundReplay:
-                State = XmlCupStates.StateCupRoundReplay;
-                break;
-            case TagCupRoundNeutral:
-                State = XmlCupStates.StateCupRoundNeutral;
-                break;
-            case TagCupRoundDelay:
-                State = XmlCupStates.StateCupRoundDelay;
-                break;
-            case TagCupRoundRandomiseTeams:
-                State = XmlCupStates.StateCupRoundRandomiseTeams;
-                break;
-            case TagCupRoundNumberOfGroups:
-                State = XmlCupStates.StateCupRoundNumberOfGroups;
-                break;
-            case TagCupRoundNumberOfAdvance:
-                State = XmlCupStates.StateCupRoundNumberOfAdvance;
-                break;
-            case TagCupRoundNumberOfBestAdvance:
-                State = XmlCupStates.StateCupRoundNumberOfBestAdvance;
-                break;
-            case TagCupRoundRoundRobins:
-                State = XmlCupStates.StateCupRoundRoundRobins;
-                break;
-            case TagCupRoundBreak:
-                State = XmlCupStates.StateCupRoundBreak;
-                break;
-            case TagCupRoundWait:
-                State = XmlCupStates.StateCupRoundWait;
-                // C: the struct is appended by value, so each tag gets a
-                // fresh struct instead of mutating a shared one.
-                NewWait = new CupRoundWait();
-                string roundAttribute = getAttribute(AttNameCupRoundWaitRound);
-                NewWait.CupRound = (roundAttribute != null && int.TryParse(roundAttribute, out int cupRound))
-                    ? cupRound - 1
-                    : -1;
-                break;
-            case TagCupRoundTwoMatchWeekStart:
-                State = XmlCupStates.StateCupRoundTwoMatchWeekStart;
-                break;
-            case TagCupRoundTwoMatchWeekEnd:
-                State = XmlCupStates.StateCupRoundTwoMatchWeekEnd;
-                break;
-            case TagCupRoundTwoMatchWeek:
-                State = XmlCupStates.StateCupRoundTwoMatchWeek;
-                break;
-            case TagChooseTeams:
-                State = XmlCupStates.StateChooseTeams;
-                break;
-            case TagChooseTeam:
-                State = XmlCupStates.StateChooseTeam;
-                NewChooseTeam = Cup.CupChooseTeamNew();
-                break;
-            case TagChooseTeamSid:
-                State = XmlCupStates.StateChooseTeamSid;
-                break;
-            case TagChooseTeamNumberOfTeams:
-                State = XmlCupStates.StateChooseTeamNumberOfTeams;
-                break;
-            case TagChooseTeamStartIdx:
-                State = XmlCupStates.StateChooseTeamStartIdx;
-                break;
-            case TagChooseTeamEndIdx:
-                State = XmlCupStates.StateChooseTeamEndIdx;
-                break;
-            case TagChooseTeamRandomly:
-                State = XmlCupStates.StateChooseTeamRandomly;
-                break;
-            case TagChooseTeamGenerate:
-                State = XmlCupStates.StateChooseTeamGenerate;
-                break;
-            case TagChooseTeamSkipGroupCheck:
-                State = XmlCupStates.StateChooseTeamSkipGroupCheck;
-                break;
-            case TagChooseTeamFromTable:
-                State = XmlCupStates.StateChooseTeamFromTable;
-                break;
-            case TagChooseTeamPreload:
-                State = XmlCupStates.StateChooseTeamPreload;
-                break;
-            case TagDefName:
-                State = XmlCupStates.StateName;
-                break;
-            case TagDefShortName:
-                State = XmlCupStates.StateShortName;
-                break;
-            case TagDefSymbol:
-                State = XmlCupStates.StateSymbol;
-                break;
-            case TagDefSid:
-                State = XmlCupStates.StateSid;
-                break;
-            case TagDefProperty:
-                State = XmlCupStates.StateProperty;
-                break;
-            case TagDefWeekGap:
-                State = XmlCupStates.StateWeekGap;
-                break;
-            case TagDefWeekBreak:
-                State = XmlCupStates.StateWeekBreak;
-                // C: the <break_in> start element reads the length attribute
-                // (default -1000); the week number comes from the element
-                // text and is appended on the end tag.
-                NewWeekBreak = new WeekBreak
-                {
-                    Length = getAttribute(AttNameWeekBreakLength) is string weekBreakLengthAttr
-                        && float.TryParse(weekBreakLengthAttr, out float parsedLength)
-                        ? (int)parsedLength
-                        : -1000
-                };
-                break;
-            case TagDefSkipWeeksWith:
-                State = XmlCupStates.StateSkipWeeksWith;
-                break;
-            case TagDefYellowRed:
-                State = XmlCupStates.StateYellowRed;
-                break;
-            default:
-                Debug.DebugPrintMessage($"xml_cup_read_start_element: unknown tag: {elementName}; I'm in state {State}");
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Get the value of an attribute from a dictionary of attributes.
-    /// </summary>
-    /// <param name="attributeNames">The attributes.</param>
-    /// <param name="attributeName">The name of the attribute.</param>
-    /// <returns>The value of the attribute, or null if it is not set.</returns>
-    private static string GetAttribute(IDictionary<string, string> attributeNames, string attributeName)
-    {
-        return attributeNames.TryGetValue(attributeName, out string value) ? value : null;
-    }
-
-    /// <summary>
-    /// The function called by the reader when a closing tag is read.
-    /// The state variable is changed in this function.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="elementName">Name of the closing tag.</param>
-    public static void XmlCupReadEndElement(string elementName)
-    {
-        switch (elementName)
-        {
-            case TagDefName:
-            case TagDefShortName:
-            case TagDefSymbol:
-            case TagDefSid:
-            case TagGroup:
-            case TagProperty:
-            case TagLastWeek:
-            case TagAddWeek:
-            case TagWeekGap:
-            case TagSkipWeeksWith:
-            case TagDefYellowRed:
-            case TagTalentDiff:
-            case TagCupRounds:
-                State = XmlCupStates.StateCup;
-                break;
-            case TagDefWeekBreak:
-                // C: the <break_in> end element appends the pending week
-                // break (struct copy) to the cup's week breaks array.
-                State = XmlCupStates.StateCup;
-                NewCup.WeekBreaks.Add(new WeekBreak
-                {
-                    WeekNumber = NewWeekBreak.WeekNumber,
-                    Length = NewWeekBreak.Length
-                });
-                break;
-            case TagCupRound:
-                State = XmlCupStates.StateCupRounds;
-                if (!NewRound.HomeAway)
-                    NewRound.RoundRobins = 1;
-                for (int i = NewRound.RrBreaks.Count - 1; i >= NewRound.RoundRobins - 1; i--)
-                    NewRound.RrBreaks.RemoveAt(i);
-                int cupRoundDefaultBreak = NewRound.RrBreaks.Count == 0
-                    ? NewCup.WeekGap
-                    : NewRound.RrBreaks[NewRound.RrBreaks.Count - 1];
-                for (int i = NewRound.RrBreaks.Count; i < NewRound.RoundRobins - 1; i++)
-                    NewRound.RrBreaks.Add(cupRoundDefaultBreak);
-                NewCup.Rounds.Add(NewRound);
-                break;
-            case TagCupRoundHomeAway:
-            case TagCupRoundReplay:
-            case TagCupRoundNeutral:
-            case TagCupRoundDelay:
-            case TagCupRoundRandomiseTeams:
-            case TagCupRoundNumberOfGroups:
-            case TagCupRoundNumberOfAdvance:
-            case TagCupRoundNumberOfBestAdvance:
-            case TagCupRoundRoundRobins:
-            case TagCupRoundBreak:
-            case TagCupRoundWait:
-            case TagCupRoundTwoMatchWeekStart:
-            case TagCupRoundTwoMatchWeekEnd:
-            case TagCupRoundTwoMatchWeek:
-            case TagCupRoundNewTeams:
-            case TagCupRoundName:
-            case TagCupRoundByes:
-            case TagChooseTeams:
-                State = XmlCupStates.StateCupRound;
-                if (elementName == TagCupRoundWait)
-                    NewRound.Waits.Add(NewWait);
-                break;
-            case TagChooseTeam:
-                State = XmlCupStates.StateChooseTeams;
-                NewRound.ChooseTeams.Add(NewChooseTeam);
-                break;
-            case TagChooseTeamSid:
-            case TagChooseTeamNumberOfTeams:
-            case TagChooseTeamStartIdx:
-            case TagChooseTeamEndIdx:
-            case TagChooseTeamRandomly:
-            case TagChooseTeamGenerate:
-            case TagChooseTeamSkipGroupCheck:
-            case TagChooseTeamFromTable:
-            case TagChooseTeamPreload:
-                State = XmlCupStates.StateChooseTeam;
-                break;
-            case TagCup:
-                break;
-            default:
-                Debug.DebugPrintMessage($"xml_cup_read_end_element: unknown tag: {elementName}; I'm in state {State}");
-                break;
-        }
-    }
-
-    /// <summary>
-    /// The function called by the reader when the text between tags is read.
-    /// This function is responsible for filling in the variables (e.g. team names)
-    /// when a file gets loaded.
-    /// @see The GLib manual (Simple XML parser).
-    /// </summary>
-    /// <param name="text">The text between the tags.</param>
-    public static void XmlCupReadText(string text)
-    {
-        float floatValue = 0;
-        if (!float.TryParse(text, out floatValue))
-            floatValue = 0;
-        int intValue = (int)floatValue;
-
-        switch (State)
-        {
-            case XmlCupStates.StateName:
-                NewCup.Name = text;
-                break;
-            case XmlCupStates.StateShortName:
-                NewCup.ShortName = text;
-                break;
-            case XmlCupStates.StateSymbol:
-                NewCup.Symbol = text;
-                break;
-            case XmlCupStates.StateSid:
-                NewCup.Sid = text;
-                break;
-            case XmlCupStates.StateGroup:
-                NewCup.Group = intValue;
-                break;
-            case XmlCupStates.StateProperty:
-                NewCup.Properties.Add(text);
-                break;
-            case XmlCupStates.StateLastWeek:
-                NewCup.LastWeek = intValue;
-                break;
-            case XmlCupStates.StateAddWeek:
-                NewCup.AddWeek = intValue;
-                break;
-            case XmlCupStates.StateWeekGap:
-                NewCup.WeekGap = intValue;
-                break;
-            case XmlCupStates.StateWeekBreak:
-                NewWeekBreak.WeekNumber = intValue;
-                break;
-            case XmlCupStates.StateSkipWeeksWith:
-                NewCup.SkipWeeksWith.Add(text);
-                break;
-            case XmlCupStates.StateYellowRed:
-                NewCup.YellowRed = intValue;
-                break;
-            case XmlCupStates.StateTalentDiff:
-                NewCup.TalentDiff = (floatValue / MaxTalentDiffDivisor);
-                break;
-            case XmlCupStates.StateCupRoundName:
-                NewRound.Name = text;
-                break;
-            case XmlCupStates.StateCupRoundNewTeams:
-                NewRound.NewTeams = intValue;
-                break;
-            case XmlCupStates.StateCupRoundByes:
-                NewRound.Byes = intValue;
-                break;
-            case XmlCupStates.StateCupRoundHomeAway:
-                NewRound.HomeAway = intValue != 0;
-                break;
-            case XmlCupStates.StateCupRoundReplay:
-                NewRound.Replay = intValue;
-                break;
-            case XmlCupStates.StateCupRoundNeutral:
-                NewRound.Neutral = intValue != 0;
-                break;
-            case XmlCupStates.StateCupRoundDelay:
-                NewRound.Delay = intValue;
-                break;
-            case XmlCupStates.StateCupRoundRandomiseTeams:
-                NewRound.RandomiseTeams = intValue != 0;
-                break;
-            case XmlCupStates.StateCupRoundNumberOfGroups:
-                NewRound.RoundRobinNumberOfGroups = intValue;
-                break;
-            case XmlCupStates.StateCupRoundNumberOfAdvance:
-                NewRound.RoundRobinNumberOfAdvance = intValue;
-                break;
-            case XmlCupStates.StateCupRoundNumberOfBestAdvance:
-                NewRound.RoundRobinNumberOfBestAdvance = intValue;
-                break;
-            case XmlCupStates.StateCupRoundRoundRobins:
-                NewRound.RoundRobins = intValue;
-                break;
-            case XmlCupStates.StateCupRoundBreak:
-                foreach (string part in text.Split(','))
-                {
-                    if (int.TryParse(part, out int breakValue))
-                        NewRound.RrBreaks.Add(breakValue);
-                }
-                break;
-            case XmlCupStates.StateCupRoundWait:
-                NewWait.CupSid = text;
-                break;
-            case XmlCupStates.StateCupRoundTwoMatchWeekStart:
-                NewRound.TwoMatchWeeks[0].Add(intValue);
-                break;
-            case XmlCupStates.StateCupRoundTwoMatchWeekEnd:
-                NewRound.TwoMatchWeeks[1].Add(intValue);
-                break;
-            case XmlCupStates.StateCupRoundTwoMatchWeek:
-                NewRound.TwoMatchWeek = intValue != 0;
-                break;
-            case XmlCupStates.StateChooseTeamSid:
-                NewChooseTeam.Sid = text;
-                break;
-            case XmlCupStates.StateChooseTeamNumberOfTeams:
-                NewChooseTeam.NumberOfTeams = intValue;
-                break;
-            case XmlCupStates.StateChooseTeamStartIdx:
-                NewChooseTeam.StartIdx = intValue;
-                break;
-            case XmlCupStates.StateChooseTeamEndIdx:
-                NewChooseTeam.EndIdx = intValue;
-                break;
-            case XmlCupStates.StateChooseTeamRandomly:
-                NewChooseTeam.Randomly = intValue != 0;
-                break;
-            case XmlCupStates.StateChooseTeamGenerate:
-                NewChooseTeam.Generate = intValue != 0;
-                break;
-            case XmlCupStates.StateChooseTeamSkipGroupCheck:
-                NewChooseTeam.SkipGroupCheck = intValue != 0;
-                break;
-            case XmlCupStates.StateChooseTeamFromTable:
-                NewChooseTeam.FromTable = intValue;
-                break;
-            case XmlCupStates.StateChooseTeamPreload:
-                NewChooseTeam.Preload = intValue != 0;
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Process an XML element and its children, starting with the
-    /// XmlCupReadStartElement function, reading the text in between and
-    /// finishing with the XmlCupReadEndElement function.
-    /// </summary>
-    /// <param name="element">The XML element to process.</param>
-    private static void ProcessCupElement(XmlNode element)
-    {
-        XmlCupReadStartElement(element.LocalName, GetAttributesFromNode(element));
-
-        foreach (XmlNode child in element.ChildNodes)
-        {
-            if (child.NodeType == XmlNodeType.Element)
-                ProcessCupElement(child);
-            else if (child.NodeType == XmlNodeType.Text)
-                XmlCupReadText(child.InnerText);
+            try
+            {
+                xml = new XmlSerializer(typeof(XmlCup)).Deserialize(reader) as XmlCup;
+            }
+            catch (Exception ex)
+            {
+                Debug.DebugPrintMessage("xml_cup_read: error parsing node");
+                Misc.MiscPrintError(ex, abortProgram: true);
+                return Cup.New(false);
+            }
         }
 
-        XmlCupReadEndElement(element.LocalName);
-    }
-
-    /// <summary>
-    /// Get the attributes of an XML element as a dictionary.
-    /// </summary>
-    /// <param name="element">The XML element.</param>
-    /// <returns>The attributes of the element.</returns>
-    private static IDictionary<string, string> GetAttributesFromNode(XmlNode element)
-    {
-        var attributes = new Dictionary<string, string>();
-        if (element.Attributes != null)
+        if (xml is not { })
         {
-            foreach (XmlAttribute attribute in element.Attributes)
-                attributes[attribute.Name] = attribute.Value;
+            Debug.DebugPrintMessage("xml_cup_read: error parsing node");
+            Misc.MiscPrintError(new InvalidOperationException("cup root element missing"), abortProgram: true);
+            return Cup.New(false);
         }
-        return attributes;
+
+        Cup cup = xml.ToCup();
+        cup.Id = Bygfoot.CupIdNew();
+        return cup;
+    }
+}
+
+/// <summary>
+/// XmlSerializer root type for cup files (&lt;cup&gt;): the scalar fields
+/// are copied onto the domain cup, and the nested rounds/choose-teams are
+/// mapped onto the domain objects in file order.
+/// </summary>
+[XmlRoot(CupXml.TagCup)]
+public sealed class XmlCup
+{
+    /// <summary>Text of the name element.</summary>
+    [XmlElement(CupXml.TagDefName)]
+    public string? Name { get; set; }
+
+    /// <summary>Text of the short name element.</summary>
+    [XmlElement(CupXml.TagDefShortName)]
+    public string? ShortName { get; set; }
+
+    /// <summary>Text of the symbol element.</summary>
+    [XmlElement(CupXml.TagDefSymbol)]
+    public string? Symbol { get; set; }
+
+    /// <summary>Text of the sid element.</summary>
+    [XmlElement(CupXml.TagDefSid)]
+    public string? Sid { get; set; }
+
+    /// <summary>Text of the group element.</summary>
+    [XmlElement(CupXml.TagGroup)]
+    public string? Group { get; set; }
+
+    /// <summary>Text of the last week element.</summary>
+    [XmlElement(CupXml.TagLastWeek)]
+    public string? LastWeek { get; set; }
+
+    /// <summary>Text of the add week element.</summary>
+    [XmlElement(CupXml.TagAddWeek)]
+    public string? AddWeek { get; set; }
+
+    /// <summary>Text of the talent diff element.</summary>
+    [XmlElement(CupXml.TagTalentDiff)]
+    public string? TalentDiff { get; set; }
+
+    /// <summary>Text of the week gap element.</summary>
+    [XmlElement(CupXml.TagDefWeekGap)]
+    public string? WeekGap { get; set; }
+
+    /// <summary>Text of the yellow red element.</summary>
+    [XmlElement(CupXml.TagDefYellowRed)]
+    public string? YellowRed { get; set; }
+
+    /// <summary>The property elements.</summary>
+    [XmlElement(CupXml.TagDefProperty)]
+    public List<string> Properties { get; set; } = new();
+
+    /// <summary>The break-in elements.</summary>
+    [XmlElement(CupXml.TagDefWeekBreak)]
+    public List<XmlWeekBreak> WeekBreaks { get; set; } = new();
+
+    /// <summary>The skip weeks with elements.</summary>
+    [XmlElement(CupXml.TagDefSkipWeeksWith)]
+    public List<string> SkipWeeksWith { get; set; } = new();
+
+    /// <summary>The cup rounds declared by the &lt;cup_rounds&gt; element.</summary>
+    [XmlArray(CupXml.TagCupRounds), XmlArrayItem(CupXml.TagCupRound)]
+    public List<XmlCupRound> CupRounds { get; set; } = new();
+
+    /// <summary>
+    /// Maps this deserialized proxy onto the domain cup, replicating the
+    /// value resolution of the old C parser: the scalar fields are copied
+    /// (an unparsable number falls back to the documented default), and the
+    /// nested rounds/choose-teams are mapped onto the domain objects.
+    /// </summary>
+    public Cup ToCup()
+    {
+        Cup cup = Cup.New(false);
+
+        cup.Name = Name ?? string.Empty;
+        cup.ShortName = ShortName ?? string.Empty;
+        cup.Symbol = Symbol ?? string.Empty;
+        cup.Sid = Sid ?? string.Empty;
+        cup.Group = ParseIntOrDefault(Group, -1);
+        cup.LastWeek = ParseIntOrDefault(LastWeek, -1);
+        cup.AddWeek = ParseIntOrDefault(AddWeek, 0);
+        cup.WeekGap = ParseIntOrDefault(WeekGap, 1);
+        cup.YellowRed = ParseIntOrDefault(YellowRed, 1000);
+        cup.TalentDiff = ParseFloatOrDefault(TalentDiff, 0f);
+
+        foreach (string property in Properties)
+            cup.Properties.Add(property);
+
+        foreach (string skip in SkipWeeksWith)
+            cup.SkipWeeksWith.Add(skip);
+
+        foreach (XmlWeekBreak xmlWeekBreak in WeekBreaks)
+        {
+            cup.WeekBreaks.Add(new WeekBreak
+            {
+                Length = ParseIntOrDefault(xmlWeekBreak.Length, -1000),
+                WeekNumber = ParseIntOrDefault(xmlWeekBreak.WeekNumber, 0)
+            });
+        }
+
+        foreach (XmlCupRound xmlRound in CupRounds)
+        {
+            // C: the </cup_round> end element forces a single round robin when
+            // there is no home/away split, then synchronises the break list with
+            // the (possibly new) round robin count before the round is appended.
+            CupRound round = xmlRound.ToCupRound();
+            if (!round.HomeAway)
+                round.RoundRobins = 1;
+            League.LeagueCupAdjustRrBreaks(round.RrBreaks, round.RoundRobins, cup.WeekGap);
+            cup.Rounds.Add(round);
+        }
+
+        return cup;
     }
 
     /// <summary>
-    /// Get the value of an attribute from a dictionary of attributes.
+    /// Parses an integer from the given XML value, returning the supplied
+    /// default when the value is missing or unparsable.
     /// </summary>
-    /// <param name="attributeNames">The attributes.</param>
-    /// <param name="attributeName">The name of the attribute.</param>
-    /// <returns>The value of the attribute, or null if it is not set.</returns>
+    private static int ParseIntOrDefault(string? value, int defaultValue)
+    {
+        if (int.TryParse(value, out int result))
+            return result;
+        return defaultValue;
+    }
+
+    /// <summary>
+    /// Parses a float from the given XML value, returning the supplied
+    /// default when the value is missing or unparsable.
+    /// </summary>
+    private static float ParseFloatOrDefault(string? value, float defaultValue)
+    {
+        if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float result))
+            return result;
+        return defaultValue;
+    }
+}
+
+/// <summary>
+/// XmlSerializer type for a &lt;cup_round&gt; element: the scalar fields
+/// are copied onto the domain round, and the nested choose-teams are mapped
+/// onto the domain objects in file order.
+/// </summary>
+public sealed class XmlCupRound
+{
+    /// <summary>Text of the name element.</summary>
+    [XmlElement(CupXml.TagCupRoundName)]
+    public string? Name { get; set; }
+
+    /// <summary>Text of the new teams element.</summary>
+    [XmlElement(CupXml.TagCupRoundNewTeams)]
+    public string? NewTeams { get; set; }
+
+    /// <summary>Text of the byes element.</summary>
+    [XmlElement(CupXml.TagCupRoundByes)]
+    public string? Byes { get; set; }
+
+    /// <summary>Text of the home away element.</summary>
+    [XmlElement(CupXml.TagCupRoundHomeAway)]
+    public string? HomeAway { get; set; }
+
+    /// <summary>Text of the replay element.</summary>
+    [XmlElement(CupXml.TagCupRoundReplay)]
+    public string? Replay { get; set; }
+
+    /// <summary>Text of the neutral element.</summary>
+    [XmlElement(CupXml.TagCupRoundNeutral)]
+    public string? Neutral { get; set; }
+
+    /// <summary>Text of the delay element.</summary>
+    [XmlElement(CupXml.TagCupRoundDelay)]
+    public string? Delay { get; set; }
+
+    /// <summary>Text of the randomise teams element.</summary>
+    [XmlElement(CupXml.TagCupRoundRandomiseTeams)]
+    public string? RandomiseTeams { get; set; }
+
+    /// <summary>Text of the number of groups element.</summary>
+    [XmlElement(CupXml.TagCupRoundNumberOfGroups)]
+    public string? NumberOfGroups { get; set; }
+
+    /// <summary>Text of the number of advance element.</summary>
+    [XmlElement(CupXml.TagCupRoundNumberOfAdvance)]
+    public string? NumberOfAdvance { get; set; }
+
+    /// <summary>Text of the number of best advance element.</summary>
+    [XmlElement(CupXml.TagCupRoundNumberOfBestAdvance)]
+    public string? NumberOfBestAdvance { get; set; }
+
+    /// <summary>Text of the round robins element.</summary>
+    [XmlElement(CupXml.TagCupRoundRoundRobins)]
+    public string? RoundRobins { get; set; }
+
+    /// <summary>Text of the break element.</summary>
+    [XmlElement(CupXml.TagCupRoundBreak)]
+    public string? Break { get; set; }
+
+    /// <summary>Text of the two match week element.</summary>
+    [XmlElement(CupXml.TagCupRoundTwoMatchWeek)]
+    public string? TwoMatchWeek { get; set; }
+
+    /// <summary>The two match week start elements.</summary>
+    [XmlElement(CupXml.TagCupRoundTwoMatchWeekStart)]
+    public List<string> TwoMatchWeekStart { get; set; } = new();
+
+    /// <summary>The two match week end elements.</summary>
+    [XmlElement(CupXml.TagCupRoundTwoMatchWeekEnd)]
+    public List<string> TwoMatchWeekEnd { get; set; } = new();
+
+    /// <summary>The wait for cup elements.</summary>
+    [XmlElement(CupXml.TagCupRoundWait)]
+    public List<XmlWaitForCup> Waits { get; set; } = new();
+
+    /// <summary>The choose teams element.</summary>
+    [XmlArray(CupXml.TagChooseTeams), XmlArrayItem(CupXml.TagChooseTeam)]
+    public List<XmlChooseTeam> ChooseTeams { get; set; } = new();
+
+    /// <summary>
+    /// Maps this deserialized proxy onto the domain round, replicating the
+    /// value resolution of the old C parser: the scalar fields are copied
+    /// (an unparsable number falls back to the documented default), and the
+    /// nested choose-teams are mapped onto the domain objects.
+    /// </summary>
+    public CupRound ToCupRound()
+    {
+        CupRound round = Cup.CupRoundNew();
+
+        round.Name = Name ?? string.Empty;
+        round.NewTeams = ParseIntOrDefault(NewTeams, 0);
+        round.Byes = ParseIntOrDefault(Byes, -1);
+        round.HomeAway = ParseIntOrDefault(HomeAway, 1) != 0;
+        round.Replay = ParseIntOrDefault(Replay, 0);
+        round.Neutral = ParseIntOrDefault(Neutral, 0) != 0;
+        round.Delay = ParseIntOrDefault(Delay, 0);
+        round.RandomiseTeams = ParseIntOrDefault(RandomiseTeams, 1) != 0;
+        round.RoundRobinNumberOfGroups = ParseIntOrDefault(NumberOfGroups, 0);
+        round.RoundRobinNumberOfAdvance = ParseIntOrDefault(NumberOfAdvance, 0);
+        round.RoundRobinNumberOfBestAdvance = ParseIntOrDefault(NumberOfBestAdvance, 0);
+        round.RoundRobins = ParseIntOrDefault(RoundRobins, 2);
+        round.TwoMatchWeek = ParseIntOrDefault(TwoMatchWeek, 0) != 0;
+
+        foreach (string breakValue in (Break ?? string.Empty).Split(','))
+        {
+            if (int.TryParse(breakValue, out int breakValueParsed))
+                round.RrBreaks.Add(breakValueParsed);
+        }
+
+        foreach (string twoMatchWeek in TwoMatchWeekStart)
+        {
+            if (int.TryParse(twoMatchWeek, out int twoMatchWeekValue))
+            {
+                if (round.TwoMatchWeeks[0] == null)
+                    round.TwoMatchWeeks[0] = new List<int>();
+                round.TwoMatchWeeks[0].Add(twoMatchWeekValue);
+            }
+        }
+
+        foreach (string twoMatchWeek in TwoMatchWeekEnd)
+        {
+            if (int.TryParse(twoMatchWeek, out int twoMatchWeekValue))
+            {
+                if (round.TwoMatchWeeks[1] == null)
+                    round.TwoMatchWeeks[1] = new List<int>();
+                round.TwoMatchWeeks[1].Add(twoMatchWeekValue);
+            }
+        }
+
+        foreach (XmlWaitForCup xmlWait in Waits)
+        {
+            round.Waits.Add(new CupRoundWait
+            {
+                CupSid = xmlWait.Cup ?? string.Empty,
+                CupRound = ParseIntOrDefault(xmlWait.Round, -1)
+            });
+        }
+
+        foreach (XmlChooseTeam xmlChooseTeam in ChooseTeams)
+            round.ChooseTeams.Add(xmlChooseTeam.ToCupChooseTeam());
+
+        return round;
+    }
+
+    /// <summary>
+    /// Parses an integer from the given XML value, returning the supplied
+    /// default when the value is missing or unparsable.
+    /// </summary>
+    private static int ParseIntOrDefault(string? value, int defaultValue)
+    {
+        if (int.TryParse(value, out int result))
+            return result;
+        return defaultValue;
+    }
+}
+
+/// <summary>
+/// XmlSerializer type for a &lt;wait_for_cup&gt; element: the element text
+/// is the cup sid, while the round attribute is the round number.
+/// </summary>
+public sealed class XmlWaitForCup
+{
+    /// <summary>Sid of the cup we wait for.</summary>
+    [XmlText]
+    public string? Cup { get; set; }
+
+    /// <summary>Round of the cup we wait for.</summary>
+    [XmlAttribute(CupXml.AttNameCupRoundWaitRound)]
+    public string? Round { get; set; }
+}
+
+/// <summary>
+/// XmlSerializer type for a &lt;choose_team&gt; element: the scalar fields
+/// are copied onto the domain choose-team.
+/// </summary>
+public sealed class XmlChooseTeam
+{
+    /// <summary>Text of the sid element.</summary>
+    [XmlElement(CupXml.TagChooseTeamSid)]
+    public string? Sid { get; set; }
+
+    /// <summary>Text of the number of teams element.</summary>
+    [XmlElement(CupXml.TagChooseTeamNumberOfTeams)]
+    public string? NumberOfTeams { get; set; }
+
+    /// <summary>Text of the start index element.</summary>
+    [XmlElement(CupXml.TagChooseTeamStartIdx)]
+    public string? StartIdx { get; set; }
+
+    /// <summary>Text of the end index element.</summary>
+    [XmlElement(CupXml.TagChooseTeamEndIdx)]
+    public string? EndIdx { get; set; }
+
+    /// <summary>Text of the randomly element.</summary>
+    [XmlElement(CupXml.TagChooseTeamRandomly)]
+    public string? Randomly { get; set; }
+
+    /// <summary>Text of the generate element.</summary>
+    [XmlElement(CupXml.TagChooseTeamGenerate)]
+    public string? Generate { get; set; }
+
+    /// <summary>Text of the skip group check element.</summary>
+    [XmlElement(CupXml.TagChooseTeamSkipGroupCheck)]
+    public string? SkipGroupCheck { get; set; }
+
+    /// <summary>Text of the from table element.</summary>
+    [XmlElement(CupXml.TagChooseTeamFromTable)]
+    public string? FromTable { get; set; }
+
+    /// <summary>Text of the preload element.</summary>
+    [XmlElement(CupXml.TagChooseTeamPreload)]
+    public string? Preload { get; set; }
+
+    /// <summary>
+    /// Maps this deserialized proxy onto the domain choose-team, replicating
+    /// the value resolution of the old C parser: the scalar fields are
+    /// copied (an unparsable number falls back to the documented default).
+    /// </summary>
+    public CupChooseTeam ToCupChooseTeam()
+    {
+        CupChooseTeam chooseTeam = Cup.CupChooseTeamNew();
+
+        chooseTeam.Sid = Sid ?? string.Empty;
+        chooseTeam.NumberOfTeams = ParseIntOrDefault(NumberOfTeams, -1);
+        chooseTeam.StartIdx = ParseIntOrDefault(StartIdx, -1);
+        chooseTeam.EndIdx = ParseIntOrDefault(EndIdx, -1);
+        chooseTeam.Randomly = ParseIntOrDefault(Randomly, 0) != 0;
+        chooseTeam.Generate = ParseIntOrDefault(Generate, 0) != 0;
+        chooseTeam.SkipGroupCheck = ParseIntOrDefault(SkipGroupCheck, 0) != 0;
+        chooseTeam.FromTable = ParseIntOrDefault(FromTable, 0);
+        chooseTeam.Preload = ParseIntOrDefault(Preload, 1) != 0;
+
+        return chooseTeam;
+    }
+
+    /// <summary>
+    /// Parses an integer from the given XML value, returning the supplied
+    /// default when the value is missing or unparsable.
+    /// </summary>
+    private static int ParseIntOrDefault(string? value, int defaultValue)
+    {
+        if (int.TryParse(value, out int result))
+            return result;
+        return defaultValue;
+    }
 }
