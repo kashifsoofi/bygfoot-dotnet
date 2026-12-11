@@ -98,8 +98,11 @@ public class Team
     /// <summary>A value that influences scoring chances etc. If > 1, the team's lucky, if < 1, it's unlucky. Corresponds to C: gfloat luck.</summary>
     public float Luck { get; set; }
 
-    /// <summary>The stadium of the team. Corresponds to C: Stadium stadium.</summary>
-    public Stadium Stadium { get; set; }
+    /// <summary>The stadium of the team. Corresponds to C: Stadium stadium.
+    /// In C the stadium is a value member of the Team struct (always present),
+    /// so it gets a default instance here to keep it non-null for teams built
+    /// through the object initializer rather than Team.New().</summary>
+    public Stadium Stadium { get; set; } = new Stadium();
 
     /// <summary>Array of players. Corresponds to C: GArray *players.</summary>
     public List<Player> Players { get; set; } = new List<Player>();

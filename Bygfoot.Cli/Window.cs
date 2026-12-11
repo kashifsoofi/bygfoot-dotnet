@@ -368,30 +368,41 @@ public static class Window
         // language-preferred country first, before the model is built.
         Language.LanguagePickCountry(countryFiles);
 
-        // C: model = treeview_create_country_list(country_files);
-        //     gtk_combo_box_set_model(combo_country, model);
-        //     gtk_cell_layout_set_cell_data_func(..., is_capital_sensitive, ...);
-        // See PopulateComboCountry for the GtkDropDown model, and
-        // IsCapitalSensitive for the converted cell data function.
-        if (windowStartup is StartupWindow startup)
-            startup.PopulateComboCountry(countryFiles);
-
         // C: if (country.sid != NULL)
         //        misc_callback_show_team_list(combo_country, country.sid);
         //    else if (last_country != NULL)
         //        misc_callback_show_team_list(combo_country, last_country);
         //    else
         //        misc_callback_show_team_list(combo_country, country_files[len - 1]);
+        // The resolved country is used both for the dropdown selection and the
+        // team list, so the displayed country and the shown teams always agree.
         string countryName;
         if (!string.IsNullOrEmpty(Variables.Country.SId))
             countryName = Variables.Country.SId;
         else if (!string.IsNullOrEmpty(lastCountry))
             countryName = lastCountry;
         else
-            countryName = countryFiles[countryFiles.Count - 1];
+        {
+            // The language-preferred country, country_files[0] after the sort;
+            // the country name is the country part of the file path, the same
+            // value the dropdown's entries carry (see CountryItem).
+            string[] parts = countryFiles[0].Split('/', '\\');
+            countryName = parts.Length >= 2 ? parts[^2] : countryFiles[0];
+        }
 
-        if (windowStartup is StartupWindow startupWindow)
-            startupWindow.ShowTeamList(countryName);
+        // C: model = treeview_create_country_list(country_files);
+        //     gtk_combo_box_set_model(combo_country, model);
+        //     gtk_cell_layout_set_cell_data_func(..., is_capital_sensitive, ...);
+        // See PopulateComboCountry for the GtkDropDown model, and
+        // IsCapitalSensitive for the converted cell data function.
+        if (windowStartup is StartupWindow startup)
+        {
+            startup.PopulateComboCountry(countryFiles, countryName);
+
+            // C: misc_callback_show_team_list: the team list shows the teams
+            // from the leagues of the selected country.
+            startup.ShowTeamList(countryName);
+        }
 
         // C: if (last_country != NULL) g_free(last_country); — no-op under C# GC.
         // C: free_gchar_array(&country_files) — no-op under C# GC.

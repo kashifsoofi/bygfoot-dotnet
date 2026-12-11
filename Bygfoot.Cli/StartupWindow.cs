@@ -391,7 +391,10 @@ public partial class StartupWindow
     /// </summary>
     /// <param name="countryFiles">The country file paths, already sorted by
     /// LanguagePickCountry with the language-preferred country first.</param>
-    public void PopulateComboCountry(List<string> countryFiles)
+    /// <param name="selectedCountry">Name of the country the dropdown selects,
+    /// eg 'england' — it is the country whose teams the team list shows, so
+    /// the displayed selection and the team list always agree.</param>
+    public void PopulateComboCountry(List<string> countryFiles, string selectedCountry)
     {
         // C: model = treeview_create_country_list(country_files);
         //     gtk_combo_box_set_model(combo_country, model);
@@ -403,8 +406,6 @@ public partial class StartupWindow
 
         // C: the rows are the path parts of <continent>/<country>/country_x.xml
         Gio.ListStore model = Gio.ListStore.New(GObject.Object.GetGType());
-
-        string? preferredFile = countryFiles.Count > 0 ? countryFiles[0] : null;
 
         // Group the country files by continent, preserving the sorted order.
         foreach (string countryFile in countryFiles)
@@ -437,21 +438,38 @@ public partial class StartupWindow
 
         _comboCountry.SetModel(model);
 
-        // C: gtk_combo_box_set_active(combo_country, country_index) is
-        // commented out in the C code; the default selection of the C combo
-        // box was the first (language-preferred) country.
-        if (preferredFile != null)
+        // The dropdown selects the entry of the country whose teams the team
+        // list shows (C: gtk_combo_box_set_active(combo_country, country_index)
+        // is commented out in the C code, which left the combo on the first
+        // row and made the displayed country and the team list disagree).
+        uint selected = uint.MaxValue;
+        for (uint i = 0; i < model.GetNItems(); i++)
+        {
+            if (model.GetObject(i) is CountryItem country &&
+                (string.Equals(country.Name, selectedCountry, StringComparison.Ordinal) ||
+                 string.Equals(country.CountryFile, selectedCountry, StringComparison.Ordinal)))
+            {
+                selected = i;
+                break;
+            }
+        }
+
+        // Fall back to the first country row (the language-preferred country,
+        // the default selection of the C combo box) if no entry matches.
+        if (selected == uint.MaxValue)
         {
             for (uint i = 0; i < model.GetNItems(); i++)
             {
-                if (model.GetObject(i) is CountryItem country &&
-                    country.CountryFile == preferredFile)
+                if (model.GetObject(i) is CountryItem)
                 {
-                    _comboCountry.SetSelected(i);
+                    selected = i;
                     break;
                 }
             }
         }
+
+        if (selected != uint.MaxValue)
+            _comboCountry.SetSelected(selected);
 
         // C: the combo box's "changed" signal. GtkDropDown has no "changed"
         // signal, so the selection change is observed through its "selected"
