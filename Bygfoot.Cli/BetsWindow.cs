@@ -38,7 +38,13 @@ public partial class BetsWindow
     /// </summary>
     private bool OnWindowCloseRequest(Gtk.Window sender, EventArgs args)
     {
-        // TODO: Call the C function on_window_bets_delete_event (which calls on_button_bet_close_clicked and destroys the bets window).
+        Debug.DebugPrintMessage("on_window_bets_delete_event\n");
+
+        // C: on_button_bet_close_clicked(NULL, NULL);
+        Gtk.Widget? bets = Variables.Window.Bets;
+        Window.WindowDestroy(ref bets);
+        Variables.Window.Bets = bets;
+
         return true;
     }
 
@@ -48,6 +54,11 @@ public partial class BetsWindow
     /// </summary>
     private void OnButtonBetCloseClicked(Button sender, EventArgs args)
     {
-        // TODO: Call the C function on_button_bet_close_clicked (which destroys the bets window).
+        Debug.DebugPrintMessage("on_button_bet_close_clicked\n");
+
+        // C: window_destroy(&window.bets);
+        Gtk.Widget? bets = Variables.Window.Bets;
+        Window.WindowDestroy(ref bets);
+        Variables.Window.Bets = bets;
     }
 }
