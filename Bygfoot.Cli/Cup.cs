@@ -582,6 +582,7 @@ public class Cup
             if (ct.Randomly)
                 MathHelper.GeneratePermutation(order, start, start + end - 1);
 
+            HashSet<int> addedIds = new HashSet<int>();
             for (int j = 0; j < end; j++)
             {
                 Team team = Team.OfId(table.Elements[order[j]].TeamId);
@@ -591,10 +592,29 @@ public class Cup
                 {
                     teams.Add(team);
                     cup.TeamNames.Add(team.Name);
+                    addedIds.Add(team.Id);
                     numberOfTeams++;
 
                     if (numberOfTeams == ct.NumberOfTeams)
                         break;
+                }
+            }
+
+            // As in cup_load_choose_team_generate, fall back to teams
+            // already in cups of this group when the fresh candidates run
+            // out, instead of exiting the program.
+            if (ct.NumberOfTeams != -1 && numberOfTeams < ct.NumberOfTeams)
+            {
+                for (int j = 0; j < end && numberOfTeams < ct.NumberOfTeams; j++)
+                {
+                    Team team = Team.OfId(table.Elements[order[j]].TeamId);
+                    if (addedIds.Contains(team.Id))
+                        continue;
+
+                    teams.Add(team);
+                    cup.TeamNames.Add(team.Name);
+                    addedIds.Add(team.Id);
+                    numberOfTeams++;
                 }
             }
         }
@@ -672,6 +692,7 @@ public class Cup
                 cup.Name, endIdx);
         }
 
+        HashSet<int> addedIds = new HashSet<int>();
         for (int j = 0; j < endIdx; j++)
         {
             Team team = teamsLocal[permutation[j]];
@@ -681,12 +702,34 @@ public class Cup
                 cupRound.Teams.Add(team.Id);
                 team.Clid = cup.Id;
                 cup.TeamNames.Add(team.Name);
+                addedIds.Add(team.Id);
 
                 numberOfTeams++;
             }
 
             if (numberOfTeams == ct.NumberOfTeams)
                 break;
+        }
+
+        // The pool of fresh teams can run out: the same league is generated
+        // for several cups of the same group, and every generation consumes
+        // distinct teams, so the group check can leave too few candidates.
+        // C exits the program here; instead, fall back to teams already in
+        // cups of this group so the game can continue.
+        if (ct.NumberOfTeams != -1 && numberOfTeams < ct.NumberOfTeams)
+        {
+            for (int j = 0; j < endIdx && numberOfTeams < ct.NumberOfTeams; j++)
+            {
+                Team team = teamsLocal[permutation[j]];
+                if (addedIds.Contains(team.Id))
+                    continue;
+
+                cupRound.Teams.Add(team.Id);
+                team.Clid = cup.Id;
+                cup.TeamNames.Add(team.Name);
+                addedIds.Add(team.Id);
+                numberOfTeams++;
+            }
         }
 
         if (((ct.NumberOfTeams != -1 && numberOfTeams != ct.NumberOfTeams) ||

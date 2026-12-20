@@ -126,17 +126,29 @@ public partial class StartupWindow
         // C: gtk_entry_set_text(entry_player_name, "");
         _entryPlayerName.SetText(string.Empty);
 
-        // TODO: the selected team cannot be read - C:
-        //     Team *tm = treeview_helper_get_pointer(treeview_startup, 2);
-        // (src/treeview_helper.c not yet converted).
+        // C: Team *tm = (Team*)treeview_helper_get_pointer(treeview_startup, 2);
+        // GTK4: the selected row of the team list is the TeamListItem of the
+        // SingleSelection model behind _treeViewStartup.
+        Team? tm = null;
+        if (_treeViewStartup.Model is Gtk.SingleSelection selection &&
+            selection.SelectedItem is TeamListItem teamItem)
+            tm = teamItem.Team;
+        if (tm is null)
+            return;
+
         // C: new_user.tm = tm;
         //     new_user.team_id = tm->id;
+        newUser.Team = tm;
+        newUser.TeamId = tm.Id;
 
-        // TODO: the start league combo is not filled - C:
-        //     gint start_league = gtk_combo_box_get_active(combo_leagues);
+        // C: gint start_league = gtk_combo_box_get_active(combo_leagues);
         //     new_user.scout = (start_league == 0 || tm->clid == lig(start_league - 1).id)
         //                           ? -1 : start_league - 1;
-        // (src/treeview.c not yet converted).
+        int startLeague = (int)_comboBoxStartLeague.Selected;
+        if (startLeague < 0 || startLeague > Variables.Country.Leagues.Count)
+            startLeague = 0;
+        newUser.Scout = (startLeague == 0 || tm.Clid == Bygfoot.GetLeague(startLeague - 1).Id)
+            ? -1 : startLeague - 1;
 
         // C: g_array_append_val(users, new_user);
         Variables.Users.Add(newUser);

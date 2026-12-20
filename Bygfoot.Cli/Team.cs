@@ -108,6 +108,16 @@ public class Team
     public List<Player> Players { get; set; } = new List<Player>();
 
     /// <summary>
+    /// All teams created with a fresh id, keyed by id. C has no such
+    /// registry: team_of_id searches the leagues first and then the cup
+    /// rounds' teams. The cup rounds only store team ids in C#, so the
+    /// registry keeps the team objects alive for OfId to find (teams
+    /// generated for a cup, e.g. by cup_load_choose_team_generate, are
+    /// not part of any league).
+    /// </summary>
+    public static Dictionary<int, Team> AllTeams { get; } = new Dictionary<int, Team>();
+
+    /// <summary>
     /// Create a new team with default values, e.g. random playing structure and an empty string as name.
     /// Corresponds to C: team_new.
     /// </summary>
@@ -123,6 +133,8 @@ public class Team
         newTeam.StrategySid = string.Empty;
         newTeam.Clid = -1;
         newTeam.Id = newId ? Bygfoot.TeamIdNew() : -1;
+        if (newId)
+            AllTeams[newTeam.Id] = newTeam;
         newTeam.Structure = 442;
         newTeam.Style = 0;
         newTeam.Boost = 0;
@@ -283,6 +295,10 @@ public class Team
                     return team;
             }
         }
+
+        // C: team_of_id also searches the cup rounds' teams.
+        if (AllTeams.TryGetValue(id, out Team foundTeam))
+            return foundTeam;
 
         return null;
     }

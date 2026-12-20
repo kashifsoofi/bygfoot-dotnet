@@ -768,7 +768,7 @@ public class Fixture
             foreach (Fixture fixture in league.Fixtures)
             {
                 if (fixture.WeekNumber == weekNumber &&
-                    (Variables.Status[(int)Status0Value.StatusGenerateTeams] != 0 || fixture.Attendance == -1) &&
+                    (Bygfoot.Stat5 != (int)Status0Value.StatusGenerateTeams || fixture.Attendance == -1) &&
                     ((teams == null && (fixture.TeamIds[0] == teamId1 || fixture.TeamIds[1] == teamId1 || fixture.TeamIds[0] == teamId2 || fixture.TeamIds[1] == teamId2)) ||
                      (teams != null && (Team.QueryTeamIsInTeamsArray(fixture.Teams[0], teams) || Team.QueryTeamIsInTeamsArray(fixture.Teams[1], teams)))) &&
                     fixture.WeekRoundNumber > maxRound)
@@ -781,7 +781,7 @@ public class Fixture
             foreach (Fixture fixture in cup.Fixtures)
             {
                 if (fixture.WeekNumber == weekNumber &&
-                    (Variables.Status[(int)Status0Value.StatusGenerateTeams] != 0 || fixture.Attendance == -1) &&
+                    (Bygfoot.Stat5 != (int)Status0Value.StatusGenerateTeams || fixture.Attendance == -1) &&
                     ((teams == null && (fixture.TeamIds[0] == teamId1 || fixture.TeamIds[1] == teamId1 || fixture.TeamIds[0] == teamId2 || fixture.TeamIds[1] == teamId2)) ||
                      (teams != null && (Team.QueryTeamIsInTeamsArray(fixture.Teams[0], teams) || Team.QueryTeamIsInTeamsArray(fixture.Teams[1], teams)))) &&
                     fixture.WeekRoundNumber > maxRound)

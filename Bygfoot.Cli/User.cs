@@ -234,7 +234,7 @@ public class User
         newUser.Sponsor.Benefit = -1;
         newUser.YouthAcademy = new YouthAcademy();
         newUser.Mmatches = new List<MemMatch>();
-        newUser.Bets = new List<BetUser>[2];
+        newUser.Bets = new[] { new List<BetUser>(), new List<BetUser>() };
         newUser.DefaultTeam = new List<int>();
         newUser.DefaultStructure = 0;
         newUser.DefaultStyle = 0;

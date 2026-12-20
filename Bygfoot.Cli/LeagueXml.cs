@@ -336,16 +336,16 @@ public sealed class XmlLeague
 
         foreach (XmlTeam xmlTeam in Teams?.Team ?? new List<XmlTeam>())
         {
+            // C: each <team> element creates the team with team_new(TRUE),
+            // consuming a fresh id.
+            Team team = Team.New(true);
             // C: the team inherits the league's symbol and names file; the
             // element text overrides them only when present.
-            Team team = new Team
-            {
-                Name = xmlTeam.Name ?? string.Empty,
-                Symbol = xmlTeam.Symbol ?? league.Symbol,
-                NamesFile = xmlTeam.NamesFile ?? league.NamesFile,
-                DefFile = xmlTeam.DefFile ?? string.Empty,
-                Clid = league.Id
-            };
+            team.Name = xmlTeam.Name ?? string.Empty;
+            team.Symbol = xmlTeam.Symbol ?? league.Symbol;
+            team.NamesFile = xmlTeam.NamesFile ?? league.NamesFile;
+            team.DefFile = xmlTeam.DefFile ?? string.Empty;
+            team.Clid = league.Id;
             if (float.TryParse(xmlTeam.AverageTalent, NumberStyles.Float, CultureInfo.InvariantCulture, out float teamAverageTalent))
                 team.AverageTalent = (teamAverageTalent / 10000f) * LeagueXml.MaxPlayerSkill;
             league.Teams.Add(team);

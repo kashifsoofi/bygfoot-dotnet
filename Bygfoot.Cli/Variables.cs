@@ -68,7 +68,7 @@ public static class Variables
     public static List<Strategy> Strategies { get; set; } = new List<Strategy>();
 
     /// <summary>Array of current and recent bets. Corresponds to C: GArray *bets[2].</summary>
-    public static List<BetMatch>[] Bets { get; set; } = new List<BetMatch>[2];
+    public static List<BetMatch>[] Bets { get; set; } = new[] { new List<BetMatch>(), new List<BetMatch>() };
 
     /// <summary>Loan interest for the current week. Corresponds to C: gfloat current_interest.</summary>
     public static float CurrentInterest { get; set; }
